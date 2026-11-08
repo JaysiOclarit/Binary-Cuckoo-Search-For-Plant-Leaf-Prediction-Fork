@@ -58,10 +58,10 @@ export const CuckooSimulator: React.FC<CuckooSimulatorProps> = ({
         <div>
           <h2 className="text-2xl font-bold text-white flex items-center space-x-2">
             <Activity className="w-6 h-6 text-emerald-400" />
-            <span>Interactive Cuckoo Search Convergence Simulator</span>
+            <span>Metaheuristic Convergence Dynamics</span>
           </h2>
           <p className="text-slate-400 text-sm mt-1">
-            Visualizes fitness evaluation f(x) across 20 metaheuristic optimization iterations (t = 0 ... 20).
+            Objective fitness progression across 20 optimization iterations (t = 0 ... 20).
           </p>
         </div>
 
@@ -94,7 +94,7 @@ export const CuckooSimulator: React.FC<CuckooSimulatorProps> = ({
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-sm font-bold text-slate-200 flex items-center space-x-2">
               <Zap className="w-4 h-4 text-emerald-400" />
-              <span>Fitness Function Convergence Curve f(x)</span>
+              <span>Convergence Trajectory</span>
             </h3>
             <span className="text-xs font-mono font-bold text-emerald-400 bg-slate-900 px-2.5 py-1 rounded border border-slate-800">
               Iteration {currentStep - 1} / {maxStep - 1}
@@ -107,7 +107,7 @@ export const CuckooSimulator: React.FC<CuckooSimulatorProps> = ({
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
                 <XAxis dataKey="iteration" stroke="#64748b" tick={{ fontSize: 11 }} />
                 <YAxis stroke="#64748b" tick={{ fontSize: 11 }} domain={[0.85, 0.98]} />
-                <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: 8, fontSize: 12 }} formatter={(val: any) => [Number(val).toFixed(6), 'Fitness Score f(x)']} />
+                <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: 8, fontSize: 12 }} formatter={(val: any) => [Number(val).toFixed(6), 'Fitness']} />
                 <Legend wrapperStyle={{ fontSize: 12, paddingTop: 10 }} />
                 <Line type="monotone" dataKey="gbcsFitness" name="Proposed GBCS" stroke="#10b981" strokeWidth={3} dot={{ r: 4 }} activeDot={{ r: 6 }} />
                 <Line type="monotone" dataKey="bcsFitness" name="Baseline BCS" stroke="#64748b" strokeWidth={2} strokeDasharray="4 4" dot={{ r: 3 }} />
@@ -121,26 +121,26 @@ export const CuckooSimulator: React.FC<CuckooSimulatorProps> = ({
           <div className="glass-card rounded-2xl p-6 border border-slate-800">
             <h3 className="text-sm font-bold text-white mb-4 flex items-center space-x-2">
               <Sparkles className="w-4 h-4 text-teal-400" />
-              <span>Iteration State Breakdown</span>
+              <span>Current Iteration Summary</span>
             </h3>
 
             <div className="space-y-4">
               <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800">
-                <div className="text-[11px] font-semibold text-slate-400 uppercase">GBCS Best Fitness f(x)</div>
+                <div className="text-[11px] font-semibold text-slate-400 uppercase">Proposed GBCS</div>
                 <div className="text-xl font-extrabold text-emerald-400 font-mono mt-0.5">
                   {latestPoint.gbcsFitness}
                 </div>
               </div>
 
               <div className="p-3.5 rounded-xl bg-slate-950/60 border border-slate-800">
-                <div className="text-[11px] font-semibold text-slate-400 uppercase">BCS Best Fitness f(x)</div>
+                <div className="text-[11px] font-semibold text-slate-400 uppercase">Baseline BCS</div>
                 <div className="text-xl font-extrabold text-slate-300 font-mono mt-0.5">
                   {latestPoint.bcsFitness}
                 </div>
               </div>
 
               <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-emerald-300">
-                <div className="font-bold mb-1">Cuckoo Search Operators Active:</div>
+                <div className="font-bold mb-1">Hyperparameter Settings:</div>
                 <ul className="list-disc list-inside space-y-1 text-[11px] text-slate-300">
                   <li>Lévy Flight step length: α = 0.01</li>
                   <li>Alien Egg discovery rate: Pa = 0.25</li>

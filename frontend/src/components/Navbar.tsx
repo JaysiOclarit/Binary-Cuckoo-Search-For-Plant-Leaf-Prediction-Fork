@@ -18,15 +18,15 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const navItems = [
     { id: 'classifier', label: 'Leaf Classifier', icon: Leaf },
-    { id: 'benchmark', label: 'BCS vs GBCS Benchmark', icon: Layers },
-    { id: 'simulator', label: 'Convergence Dynamics', icon: Activity },
-    { id: 'analytics', label: 'Cross-Validation Analytics', icon: BarChart3 },
+    { id: 'benchmark', label: 'Model Benchmark', icon: Layers },
+    { id: 'simulator', label: 'Convergence', icon: Activity },
+    { id: 'analytics', label: 'Validation Metrics', icon: BarChart3 },
   ];
 
   return (
     <header className="sticky top-0 z-50 glass-panel border-b border-slate-800/80 px-4 lg:px-8 py-3">
       <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
-        {/* Brand & System Title */}
+        {/* Brand & Research Affiliation */}
         <div className="flex items-center space-x-3">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-400 p-0.5 shadow-lg shadow-emerald-500/20">
             <div className="w-full h-full bg-slate-950 rounded-[10px] flex items-center justify-center">
@@ -36,11 +36,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div>
             <div className="flex items-center space-x-2">
               <span className="font-extrabold text-lg tracking-tight text-white">PhytoCuckoo</span>
-              <span className="px-2 py-0.5 text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded-full">
-                GBCS System
-              </span>
             </div>
-            <p className="text-xs text-slate-400">Genetic Binary Cuckoo Search Feature Selection</p>
+            <p className="text-xs text-slate-400">Plant Leaf Classification Research</p>
           </div>
         </div>
 
