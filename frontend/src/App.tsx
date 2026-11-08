@@ -31,6 +31,10 @@ export const App: React.FC = () => {
   const [apiStatus, setApiStatus] = useState<boolean>(false);
   const [latestGBCS, setLatestGBCS] = useState<PredictionResult | null>(null);
   const [latestBCS, setLatestBCS] = useState<PredictionResult | null>(null);
+  const [classifiedImage, setClassifiedImage] = useState<{
+    url: string;
+    name: string;
+  } | null>(null);
 
   useEffect(() => {
     // Ping Spring Boot API health check
@@ -151,17 +155,14 @@ export const App: React.FC = () => {
     };
   };
 
-  const handleSingleResult = (result: PredictionResult) => {
-    if (result.algorithm === 'gbcs') {
-      setLatestGBCS(result);
-    } else if (result.algorithm === 'bcs') {
-      setLatestBCS(result);
-    }
-  };
-
-  const handleClearBenchmark = () => {
-    setLatestGBCS(null);
-    setLatestBCS(null);
+  const handleDualResults = (
+    gbcsResult: PredictionResult,
+    bcsResult: PredictionResult,
+    specimenImage: { url: string; name: string } | null = null,
+  ) => {
+    setLatestGBCS(gbcsResult);
+    setLatestBCS(bcsResult);
+    setClassifiedImage(specimenImage);
   };
 
   const handleFetchAnalytics = async (): Promise<AnalyticsMetric[]> => {
@@ -315,7 +316,10 @@ export const App: React.FC = () => {
             setSelectedDataset={setSelectedDataset}
             onClassifyImage={handleClassifyImage}
             onClassifyPreset={handleClassifyPreset}
-            onSingleResult={handleSingleResult}
+            onDualResults={handleDualResults}
+            initialGBCS={latestGBCS}
+            initialBCS={latestBCS}
+            initialImage={classifiedImage}
           />
         )}
 
@@ -333,12 +337,7 @@ export const App: React.FC = () => {
           }
         >
           {activeTab === "benchmark" && (
-            <SideBySideBenchmark
-              gbcsData={latestGBCS}
-              bcsData={latestBCS}
-              onNavigateToClassifier={() => setActiveTab("classifier")}
-              onClearBenchmark={handleClearBenchmark}
-            />
+            <SideBySideBenchmark selectedDataset={selectedDataset} />
           )}
 
           {activeTab === "simulator" && (
@@ -357,12 +356,10 @@ export const App: React.FC = () => {
       <footer className="glass-panel border-t border-slate-800/80 py-4 mt-8 text-center text-xs text-slate-400">
         <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
           <div>
-            🌱 <strong className="text-slate-200">PhytoCuckoo System</strong> —
-            Genetic Binary Cuckoo Search (GBCS) Thesis Evaluation Workbench
+            <strong className="text-slate-200">University of Mindanao</strong> — Research Project on Genetic Operators &amp; Correlation-Aware Fitness in Cuckoo Search
           </div>
           <div className="text-slate-500 text-[11px]">
-            Inception-V3 Feature Extraction &bull; Java Spring Boot &bull;
-            Oracle Tribuo ML
+            Swedish &bull; Flavia &bull; Philippine Leaf Datasets
           </div>
         </div>
       </footer>
