@@ -1,6 +1,8 @@
 export interface ClassScore {
   label: string;
   confidence: number;
+  localName?: string | null;
+  commonName?: string | null;
 }
 
 export interface PredictionResult {
@@ -9,6 +11,8 @@ export interface PredictionResult {
   dataset: string;
   algorithm: string;
   featureCount: number;
+  localName?: string | null;
+  commonName?: string | null;
   topPredictions?: ClassScore[];
 }
 
