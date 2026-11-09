@@ -304,15 +304,12 @@ export const App: React.FC = () => {
       <Navbar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        selectedDataset={selectedDataset}
-        setSelectedDataset={setSelectedDataset}
         apiStatus={apiStatus}
       />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 lg:px-8 py-6">
+      <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 lg:px-6 py-5">
         {activeTab === "classifier" && (
           <LeafClassifier
-            selectedDataset={selectedDataset}
             setSelectedDataset={setSelectedDataset}
             onClassifyImage={handleClassifyImage}
             onClassifyPreset={handleClassifyPreset}

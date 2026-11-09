@@ -4,16 +4,12 @@ import { Leaf, Activity, Layers, BarChart3, Radio } from 'lucide-react';
 interface NavbarProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
-  selectedDataset: string;
-  setSelectedDataset: (ds: string) => void;
   apiStatus: boolean;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
   activeTab,
   setActiveTab,
-  selectedDataset,
-  setSelectedDataset,
   apiStatus,
 }) => {
   const navItems = [
@@ -24,23 +20,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   ];
 
   return (
-    <header className="sticky top-0 z-50 glass-panel border-b border-slate-800/80 px-4 lg:px-8 py-3">
-      <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
-        {/* Brand & Research Affiliation */}
-        <div className="flex items-center space-x-3">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-500 to-teal-400 p-0.5 shadow-lg shadow-emerald-500/20">
-            <div className="w-full h-full bg-slate-950 rounded-[10px] flex items-center justify-center">
-              <Leaf className="w-5 h-5 text-emerald-400" />
-            </div>
-          </div>
-          <div>
-            <div className="flex items-center space-x-2">
-              <span className="font-extrabold text-lg tracking-tight text-white">PhytoCuckoo</span>
-            </div>
-            <p className="text-xs text-slate-400">Plant Leaf Classification Research</p>
-          </div>
-        </div>
-
+    <header className="sticky top-0 z-50 glass-panel border-b border-slate-800/80 px-4 lg:px-6 py-3">
+      <div className="max-w-[1600px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
         {/* Navigation Tabs */}
         <nav className="flex items-center space-x-1 bg-slate-900/90 p-1.5 rounded-xl border border-slate-800 overflow-x-auto max-w-full">
           {navItems.map((item) => {
@@ -63,18 +44,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           })}
         </nav>
 
-        {/* Right Utility Bar: Global Dataset Switcher & Backend Status */}
+        {/* Right Utility Bar: Backend Status */}
         <div className="flex items-center space-x-3">
-          <select
-            value={selectedDataset}
-            onChange={(e) => setSelectedDataset(e.target.value)}
-            className="bg-slate-900 text-slate-200 text-xs font-medium border border-slate-700/80 rounded-lg px-3 py-1.5 focus:outline-none focus:border-emerald-500 transition-colors"
-          >
-            <option value="swedish">Swedish Leaf (15 Species)</option>
-            <option value="flavia">Flavia Leaf (32 Species)</option>
-            <option value="philippine">Philippine Leaf (Local)</option>
-          </select>
-
           <div
             className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border ${
               apiStatus

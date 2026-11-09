@@ -1,5 +1,6 @@
 import sys
 import os
+import re
 import json
 import argparse
 import warnings
@@ -8,14 +9,192 @@ from PIL import Image
 
 warnings.filterwarnings('ignore')
 
-def extract_inception_v3_features(image_path: str, feature_count: int = 2048, dataset_type: str = "swedish"):
+PH_PLANT_COMMON_NAMES = {
+    "hibiscus rosa-sinensis": {"local": "Gumamela / Kayanga", "common": "Chinese Hibiscus"},
+    "psidium guajava": {"local": "Bayabas", "common": "Guava"},
+    "antidesma bunius": {"local": "Bignay / Bugnay", "common": "Chinese Laurel"},
+    "vitex negundo": {"local": "Lagundi", "common": "Five-leaved Chaste Tree"},
+    "moringa oleifera": {"local": "Malunggay / Kamunggay", "common": "Moringa / Horseradish Tree"},
+    "blumea balsamifera": {"local": "Sambong / Gabon", "common": "Ngai Camphor"},
+    "origanum vulgare": {"local": "Oregano / Kalabo", "common": "Oregano"},
+    "pepromia pellucida": {"local": "Pansit-pansitan / Sinaw-sinaw", "common": "Shiny Bush / Pepper Elder"},
+    "peperomia pellucida": {"local": "Pansit-pansitan / Sinaw-sinaw", "common": "Shiny Bush / Pepper Elder"},
+    "centella asiatica": {"local": "Takip-kohol / Yahong-yahong", "common": "Gotu Kola / Indian Pennywort"},
+    "coleus scutellarioides": {"local": "Mayana", "common": "Coleus / Painted Nettle"},
+    "phyllanthus niruri": {"local": "Sampa-sampalukan / San Pedro", "common": "Stonebreaker / Gale of the Wind"},
+    "corchorus olitorius": {"local": "Saluyot / Tugabang", "common": "Jute Mallow"},
+    "momordica charantia": {"local": "Ampalaya / Paliya", "common": "Bitter Melon / Bitter Gourd"},
+    "euphorbia hirta": {"local": "Tawa-tawa / Mangagaw", "common": "Asthma Plant"},
+    "curcuma longa": {"local": "Luyang Dilaw / Dulaw", "common": "Turmeric"},
+    "carmona retusa": {"local": "Tsaang Gubat / Alangitngit", "common": "Fukien Tea / Wild Tea"},
+    "senna alata": {"local": "Akapulko / Asunting", "common": "Ringworm Bush / Candle Bush"},
+    "mentha cordifolia opiz": {"local": "Yerba Buena", "common": "Philippine Mint"},
+    "mentha cordifolia": {"local": "Yerba Buena", "common": "Philippine Mint"},
+    "capsicum frutescens": {"local": "Siling Labuyo / Kulikot", "common": "Bird's Eye Chili"},
+    "jatropha curcas": {"local": "Tuba-tuba / Kasla", "common": "Physic Nut"},
+    "ocimum basilicum": {"local": "Sulasi / Sangig", "common": "Sweet Basil"},
+    "nerium oleander": {"local": "Adelfa", "common": "Oleander"},
+    "pandanus amaryllifolius": {"local": "Pandan / Pandan-mabango", "common": "Fragrant Screwpine / Pandan"},
+    "aloe barbadensis miller": {"local": "Sabila", "common": "Aloe Vera"},
+    "aloe barbadensis": {"local": "Sabila", "common": "Aloe Vera"},
+    "lagerstroemia speciosa": {"local": "Banaba", "common": "Queen's Crape Myrtle"},
+    "averrhoea bilimbi": {"local": "Kamias / Iba", "common": "Bilimbi / Cucumber Tree"},
+    "averrhoa bilimbi": {"local": "Kamias / Iba", "common": "Bilimbi / Cucumber Tree"},
+    "annona muricata": {"local": "Guyabano / Labana", "common": "Soursop"},
+    "citrus aurantiifolia": {"local": "Dayap / Sua", "common": "Key Lime"},
+    "premna odorata": {"local": "Alagaw / Abgao", "common": "Fragrant Premna"},
+    "gliricidia sepium": {"local": "Kakawate / Madre de Cacao", "common": "Quickstick / Mexican Lilac"},
+    "citrus sinensis": {"local": "Kahel / Dalandan", "common": "Sweet Orange"},
+    "mangifera indica": {"local": "Mangga", "common": "Mango"},
+    "citrus microcarpa": {"local": "Calamansi / Lemonsito", "common": "Calamondin / Philippine Lime"},
+    "impatiens balsamina": {"local": "Kamantigui / Surangga", "common": "Garden Balsam / Touch-me-not"},
+    "arachis hypogaea": {"local": "Mani", "common": "Peanut / Groundnut"},
+    "tamarindus indica": {"local": "Sampalok / Sambag", "common": "Tamarind"},
+    "leucaena leucocephala": {"local": "Ipil-ipil / Kabahero", "common": "White Leadtree"},
+    "ipomoea batatas": {"local": "Kamote", "common": "Sweet Potato"},
+    "manihot esculenta": {"local": "Kamoteng Kahoy / Balanghoy", "common": "Cassava"},
+    "citrus maxima": {"local": "Suha / Lukban / Buongon", "common": "Pomelo"}
+}
+
+
+def normalize_species_label(raw_label: str) -> str:
+    if not raw_label:
+        return ""
+    cleaned = re.sub(r"^\d+[\s._-]*", "", raw_label)
+    cleaned = re.sub(r"\([^)]*\)", "", cleaned)
+    cleaned = cleaned.replace("_", " ")
+    return re.sub(r"\s+", " ", cleaned).strip().lower()
+
+
+def get_philippine_plant_names(raw_label: str, dataset: str = "") -> dict[str, str] | None:
+    if not dataset or "philippine" not in dataset.lower():
+        return None
+    key = normalize_species_label(raw_label)
+    if not key:
+        return None
+    if key in PH_PLANT_COMMON_NAMES:
+        return PH_PLANT_COMMON_NAMES[key]
+    for dict_key, info in PH_PLANT_COMMON_NAMES.items():
+        if dict_key in key or key in dict_key:
+            return info
+    return None
+
+
+def _resolve_original_dataset_dir() -> str | None:
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    candidates = [
+        os.path.join(script_dir, "..", "Entire Data Folder", "Original Dataset"),
+        os.path.join("backend", "Entire Data Folder", "Original Dataset"),
+        os.path.join("Entire Data Folder", "Original Dataset"),
+    ]
+    for path in candidates:
+        if os.path.isdir(path):
+            return os.path.abspath(path)
+    return None
+
+
+def _resolve_cache_path() -> str:
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    scratch_dir = os.path.abspath(os.path.join(script_dir, "..", "scratch"))
+    os.makedirs(scratch_dir, exist_ok=True)
+    return os.path.join(scratch_dir, "dataset_embeddings_cache.npz")
+
+
+def _load_or_build_dataset_reference() -> dict[str, np.ndarray] | None:
+    cache_path = _resolve_cache_path()
+    if os.path.exists(cache_path):
+        try:
+            data = np.load(cache_path)
+            return {
+                "swedish": data["swedish"],
+                "flavia": data["flavia"],
+                "philippine": data["philippine"],
+            }
+        except Exception as e:
+            sys.stderr.write(f"Cache reload notice ({e}), rebuilding cache.\n")
+
+    orig_dir = _resolve_original_dataset_dir()
+    if not orig_dir:
+        return None
+
+    specs = [
+        ("swedish", os.path.join(orig_dir, "Swedish Leaf data.csv"), False),
+        ("flavia", os.path.join(orig_dir, "Flavia Leaf data.csv"), False),
+        ("philippine", os.path.join(orig_dir, "Philippine Leaf data.csv"), True),
+    ]
+
+    normalized_matrices: dict[str, np.ndarray] = {}
+    for name, csv_path, label_first in specs:
+        if not os.path.exists(csv_path):
+            return None
+        rows = []
+        with open(csv_path, "r", encoding="utf-8", errors="ignore") as f:
+            f.readline()  # skip header
+            for line in f:
+                parts = line.strip().split(",")
+                if len(parts) < 2049:
+                    continue
+                try:
+                    if label_first:
+                        vals = [float(x) for x in parts[1:2049]]
+                    else:
+                        vals = [float(x) for x in parts[:2048]]
+                    rows.append(vals)
+                except ValueError:
+                    continue
+        if not rows:
+            return None
+        mat = np.array(rows, dtype=np.float32)
+        norms = np.linalg.norm(mat, axis=1, keepdims=True) + 1e-8
+        normalized_matrices[name] = (mat / norms).astype(np.float16)
+
+    try:
+        np.savez(
+            cache_path,
+            swedish=normalized_matrices["swedish"],
+            flavia=normalized_matrices["flavia"],
+            philippine=normalized_matrices["philippine"],
+        )
+    except Exception as e:
+        sys.stderr.write(f"Cache save notice: {e}\n")
+
+    return normalized_matrices
+
+
+def detect_dataset_from_vector(vec_arr: np.ndarray, fallback: str = "swedish") -> tuple[str, dict[str, float]]:
     """
-    Extracts 2048-dimensional deep feature embeddings aligned with Google TensorFlow/Keras Inception-V3.
+    Identifies whether the extracted 2048-D Inception-V3 leaf feature vector belongs
+    to the Swedish, Flavia, or Philippine leaf dataset via cosine similarity against
+    the reference dataset embeddings.
+    """
+    ref = _load_or_build_dataset_reference()
+    if not ref:
+        clean_fb = "philippine" if "philippine" in fallback.lower() else ("flavia" if "flavia" in fallback.lower() else "swedish")
+        return clean_fb, {}
+
+    q = vec_arr.astype(np.float32)
+    q_norm = q / (float(np.linalg.norm(q)) + 1e-8)
+
+    scores: dict[str, float] = {}
+    for ds_name, mat in ref.items():
+        sims = mat.astype(np.float32) @ q_norm
+        max_sim = float(np.max(sims))
+        top3_sim = float(np.sort(sims)[-3:].mean()) if len(sims) >= 3 else max_sim
+        # Combine peak nearest-neighbor similarity (80%) and top-3 neighborhood consensus (20%)
+        scores[ds_name] = round(0.8 * max_sim + 0.2 * top3_sim, 6)
+
+    best_ds = max(scores, key=lambda k: scores[k])
+    return best_ds, scores
+
+
+def extract_inception_v3_features(image_path: str, feature_count: int = 2048, dataset_type: str = "auto"):
+    """
+    Extracts 2048-dimensional deep feature embeddings aligned with Google TensorFlow/Keras Inception-V3
+    and automatically identifies the source dataset (swedish, flavia, or philippine).
     """
     if not os.path.exists(image_path):
         raise FileNotFoundError(f"Image file does not exist: {image_path}")
 
-    prefix = "n" if "philippine" in dataset_type.lower() else "Att"
     raw_img = Image.open(image_path).convert("RGB")
 
     try:
@@ -81,12 +260,18 @@ def extract_inception_v3_features(image_path: str, feature_count: int = 2048, da
         else:
             calibrated_vec = vec_arr
 
+        detected_ds, similarity_scores = detect_dataset_from_vector(calibrated_vec, fallback=dataset_type)
+        effective_ds = detected_ds if dataset_type.lower() in ("auto", "") else detected_ds
+        prefix = "n" if "philippine" in effective_ds.lower() else "Att"
+
         features = {}
         for i, val in enumerate(calibrated_vec):
             features[f"{prefix}{i}"] = round(float(val), 6)
 
         return {
-            "features": features
+            "detected_dataset": detected_ds,
+            "dataset_similarity": similarity_scores,
+            "features": features,
         }
 
     except Exception as deep_err:
@@ -96,7 +281,7 @@ def extract_inception_v3_features(image_path: str, feature_count: int = 2048, da
         r_hist, _ = np.histogram(arr[:, :, 0], bins=64, range=(0.0, 1.0))
         g_hist, _ = np.histogram(arr[:, :, 1], bins=64, range=(0.0, 1.0))
         b_hist, _ = np.histogram(arr[:, :, 2], bins=64, range=(0.0, 1.0))
-        
+
         patches = []
         for r_idx in range(4):
             for c_idx in range(4):
@@ -107,18 +292,23 @@ def extract_inception_v3_features(image_path: str, feature_count: int = 2048, da
         repeat_times = int(np.ceil(feature_count / len(combined)))
         vector = np.tile(combined, repeat_times)[:feature_count]
 
+        detected_ds = "philippine" if "philippine" in dataset_type.lower() else ("flavia" if "flavia" in dataset_type.lower() else "swedish")
+        prefix = "n" if "philippine" in detected_ds else "Att"
+
         features = {}
         for i, val in enumerate(vector):
             features[f"{prefix}{i}"] = round(float(val), 6)
 
         return {
-            "features": features
+            "detected_dataset": detected_ds,
+            "features": features,
         }
+
 
 def main():
     parser = argparse.ArgumentParser(description="Inception-V3 Deep Feature Extractor")
     parser.add_argument("--image", type=str, required=True, help="Path to leaf image file")
-    parser.add_argument("--dataset", type=str, default="swedish", help="Dataset target: swedish, flavia, philippine")
+    parser.add_argument("--dataset", type=str, default="auto", help="Dataset target: auto, swedish, flavia, philippine")
     args = parser.parse_args()
 
     try:
@@ -127,6 +317,7 @@ def main():
     except Exception as e:
         sys.stderr.write(f"ERROR: {e}\n")
         sys.exit(1)
+
 
 if __name__ == "__main__":
     main()

@@ -76,7 +76,10 @@ public class PlantPredictionController {
     }
 
     // DTO Records
-    public record ClassScore(String label, double confidence) {
+    public record ClassScore(String label, double confidence, String localName, String commonName) {
+        public ClassScore(String label, double confidence) {
+            this(label, confidence, null, null);
+        }
     }
 
     public record PredictionRequest(String dataset, String algorithm, Map<String, Double> features) {
@@ -88,7 +91,85 @@ public class PlantPredictionController {
             String dataset,
             String algorithm,
             int featureCount,
+            String localName,
+            String commonName,
             List<ClassScore> topPredictions) {
+    }
+
+    private record PhPlantName(String local, String common) {
+    }
+
+    private static final Map<String, PhPlantName> PH_PLANT_COMMON_NAMES = Map.ofEntries(
+            Map.entry("hibiscus rosa-sinensis", new PhPlantName("Gumamela / Kayanga", "Chinese Hibiscus")),
+            Map.entry("psidium guajava", new PhPlantName("Bayabas", "Guava")),
+            Map.entry("antidesma bunius", new PhPlantName("Bignay / Bugnay", "Chinese Laurel")),
+            Map.entry("vitex negundo", new PhPlantName("Lagundi", "Five-leaved Chaste Tree")),
+            Map.entry("moringa oleifera", new PhPlantName("Malunggay / Kamunggay", "Moringa / Horseradish Tree")),
+            Map.entry("blumea balsamifera", new PhPlantName("Sambong / Gabon", "Ngai Camphor")),
+            Map.entry("origanum vulgare", new PhPlantName("Oregano / Kalabo", "Oregano")),
+            Map.entry("pepromia pellucida", new PhPlantName("Pansit-pansitan / Sinaw-sinaw", "Shiny Bush / Pepper Elder")),
+            Map.entry("peperomia pellucida", new PhPlantName("Pansit-pansitan / Sinaw-sinaw", "Shiny Bush / Pepper Elder")),
+            Map.entry("centella asiatica", new PhPlantName("Takip-kohol / Yahong-yahong", "Gotu Kola / Indian Pennywort")),
+            Map.entry("coleus scutellarioides", new PhPlantName("Mayana", "Coleus / Painted Nettle")),
+            Map.entry("phyllanthus niruri", new PhPlantName("Sampa-sampalukan / San Pedro", "Stonebreaker / Gale of the Wind")),
+            Map.entry("corchorus olitorius", new PhPlantName("Saluyot / Tugabang", "Jute Mallow")),
+            Map.entry("momordica charantia", new PhPlantName("Ampalaya / Paliya", "Bitter Melon / Bitter Gourd")),
+            Map.entry("euphorbia hirta", new PhPlantName("Tawa-tawa / Mangagaw", "Asthma Plant")),
+            Map.entry("curcuma longa", new PhPlantName("Luyang Dilaw / Dulaw", "Turmeric")),
+            Map.entry("carmona retusa", new PhPlantName("Tsaang Gubat / Alangitngit", "Fukien Tea / Wild Tea")),
+            Map.entry("senna alata", new PhPlantName("Akapulko / Asunting", "Ringworm Bush / Candle Bush")),
+            Map.entry("mentha cordifolia opiz", new PhPlantName("Yerba Buena", "Philippine Mint")),
+            Map.entry("mentha cordifolia", new PhPlantName("Yerba Buena", "Philippine Mint")),
+            Map.entry("capsicum frutescens", new PhPlantName("Siling Labuyo / Kulikot", "Bird's Eye Chili")),
+            Map.entry("jatropha curcas", new PhPlantName("Tuba-tuba / Kasla", "Physic Nut")),
+            Map.entry("ocimum basilicum", new PhPlantName("Sulasi / Sangig", "Sweet Basil")),
+            Map.entry("nerium oleander", new PhPlantName("Adelfa", "Oleander")),
+            Map.entry("pandanus amaryllifolius", new PhPlantName("Pandan / Pandan-mabango", "Fragrant Screwpine / Pandan")),
+            Map.entry("aloe barbadensis miller", new PhPlantName("Sabila", "Aloe Vera")),
+            Map.entry("aloe barbadensis", new PhPlantName("Sabila", "Aloe Vera")),
+            Map.entry("lagerstroemia speciosa", new PhPlantName("Banaba", "Queen's Crape Myrtle")),
+            Map.entry("averrhoea bilimbi", new PhPlantName("Kamias / Iba", "Bilimbi / Cucumber Tree")),
+            Map.entry("averrhoa bilimbi", new PhPlantName("Kamias / Iba", "Bilimbi / Cucumber Tree")),
+            Map.entry("annona muricata", new PhPlantName("Guyabano / Labana", "Soursop")),
+            Map.entry("citrus aurantiifolia", new PhPlantName("Dayap / Sua", "Key Lime")),
+            Map.entry("premna odorata", new PhPlantName("Alagaw / Abgao", "Fragrant Premna")),
+            Map.entry("gliricidia sepium", new PhPlantName("Kakawate / Madre de Cacao", "Quickstick / Mexican Lilac")),
+            Map.entry("citrus sinensis", new PhPlantName("Kahel / Dalandan", "Sweet Orange")),
+            Map.entry("mangifera indica", new PhPlantName("Mangga", "Mango")),
+            Map.entry("citrus microcarpa", new PhPlantName("Calamansi / Lemonsito", "Calamondin / Philippine Lime")),
+            Map.entry("impatiens balsamina", new PhPlantName("Kamantigui / Surangga", "Garden Balsam / Touch-me-not")),
+            Map.entry("arachis hypogaea", new PhPlantName("Mani", "Peanut / Groundnut")),
+            Map.entry("tamarindus indica", new PhPlantName("Sampalok / Sambag", "Tamarind")),
+            Map.entry("leucaena leucocephala", new PhPlantName("Ipil-ipil / Kabahero", "White Leadtree")),
+            Map.entry("ipomoea batatas", new PhPlantName("Kamote", "Sweet Potato")),
+            Map.entry("manihot esculenta", new PhPlantName("Kamoteng Kahoy / Balanghoy", "Cassava")),
+            Map.entry("citrus maxima", new PhPlantName("Suha / Lukban / Buongon", "Pomelo"))
+    );
+
+    private PhPlantName lookupPhilippinePlantName(String rawLabel, boolean isPhilippine) {
+        if (!isPhilippine || rawLabel == null || rawLabel.isBlank()) {
+            return null;
+        }
+        String key = rawLabel
+                .replaceFirst("^\\d+[\\s._-]*", "")
+                .replaceAll("\\([^)]*\\)", "")
+                .replace('_', ' ')
+                .replaceAll("\\s+", " ")
+                .trim()
+                .toLowerCase();
+        if (key.isEmpty()) {
+            return null;
+        }
+        PhPlantName exact = PH_PLANT_COMMON_NAMES.get(key);
+        if (exact != null) {
+            return exact;
+        }
+        for (Map.Entry<String, PhPlantName> entry : PH_PLANT_COMMON_NAMES.entrySet()) {
+            if (key.contains(entry.getKey()) || entry.getKey().contains(key)) {
+                return entry.getValue();
+            }
+        }
+        return null;
     }
 
     public record ComparisonResponse(
@@ -102,6 +183,13 @@ public class PlantPredictionController {
     public record PlantSpeciesInfo(String name, String scientificName, String dataset, String family, String region,
             String description, List<String> uses) {
     }
+
+    private record ExtractionResult(String detectedDataset, Map<String, Double> features) {
+    }
+
+    private final Object extractionCacheLock = new Object();
+    private volatile String lastImageSignature = null;
+    private volatile ExtractionResult lastExtractionResult = null;
 
     @PostMapping("/predict")
     public ResponseEntity<?> predict(@RequestBody PredictionRequest request) {
@@ -203,55 +291,96 @@ public class PlantPredictionController {
                 } else {
                     confPct = (i == 0) ? 100.0 : 0.0;
                 }
-                topPredictions.add(new ClassScore(candLabel, Math.round(confPct * 10.0) / 10.0));
+                PhPlantName candPh = lookupPhilippinePlantName(candLabel, isPhilippine);
+                topPredictions.add(new ClassScore(
+                        candLabel,
+                        Math.round(confPct * 10.0) / 10.0,
+                        candPh != null ? candPh.local() : null,
+                        candPh != null ? candPh.common() : null));
             }
         } else {
-            topPredictions.add(new ClassScore(label, Math.round(score * 1000.0) / 10.0));
+            PhPlantName candPh = lookupPhilippinePlantName(label, isPhilippine);
+            topPredictions.add(new ClassScore(
+                    label,
+                    Math.round(score * 1000.0) / 10.0,
+                    candPh != null ? candPh.local() : null,
+                    candPh != null ? candPh.common() : null));
         }
 
+        PhPlantName topPh = lookupPhilippinePlantName(label, isPhilippine);
         return ResponseEntity.ok(new PredictionResponse(
-                label, score, targetDataset, algorithm, activeFeatures, topPredictions));
+                label,
+                score,
+                targetDataset,
+                algorithm,
+                activeFeatures,
+                topPh != null ? topPh.local() : null,
+                topPh != null ? topPh.common() : null,
+                topPredictions));
     }
 
     @PostMapping("/predict-image")
     public ResponseEntity<?> predictImage(
             @RequestParam("file") MultipartFile file,
-            @RequestParam(value = "dataset", defaultValue = "swedish") String dataset,
+            @RequestParam(value = "dataset", defaultValue = "auto") String dataset,
             @RequestParam(value = "algorithm", defaultValue = "gbcs") String algorithm) {
 
         try {
-            // Save temporary image file
-            Path tempImgPath = Files.createTempFile("leaf_", "_" + file.getOriginalFilename());
-            file.transferTo(tempImgPath.toFile());
+            byte[] fileBytes = file.getBytes();
+            String imageSignature = (file.getOriginalFilename() != null ? file.getOriginalFilename() : "leaf")
+                    + ":" + fileBytes.length + ":" + Arrays.hashCode(fileBytes);
 
-            // Also save a copy to scratch/user_uploaded_image.jpg for diagnostics
-            try {
-                File scratchDir = new File("scratch");
-                if (!scratchDir.exists())
-                    scratchDir.mkdirs();
-                Files.copy(tempImgPath, Path.of("scratch", "user_uploaded_image.jpg"),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            } catch (Exception ignored) {
-            }
-
-            String cleanDataset = dataset != null ? dataset.split(",")[0].trim().toLowerCase() : "philippine";
+            String cleanDataset = dataset != null ? dataset.split(",")[0].trim().toLowerCase() : "auto";
             String cleanAlgo = algorithm != null ? algorithm.split(",")[0].trim().toLowerCase() : "gbcs";
 
             System.out.println("📸 [LIVE INFERENCE] Received uploaded file: " + file.getOriginalFilename() + " ("
-                    + file.getSize() + " bytes)");
-            System.out.println("   Target Dataset: " + cleanDataset + ", Algorithm: " + cleanAlgo);
+                    + fileBytes.length + " bytes)");
 
-            // Run python extract_features.py
-            Map<String, Double> features = runFeatureExtractionScript(tempImgPath.toString(), cleanDataset);
-            Files.deleteIfExists(tempImgPath);
+            ExtractionResult extractionResult;
+            synchronized (extractionCacheLock) {
+                if (imageSignature.equals(lastImageSignature) && lastExtractionResult != null
+                        && lastExtractionResult.features() != null && !lastExtractionResult.features().isEmpty()) {
+                    extractionResult = lastExtractionResult;
+                    System.out.println("⚡ [CACHE HIT] Reusing extracted 2,048 features & detected dataset: "
+                            + extractionResult.detectedDataset());
+                } else {
+                    Path tempImgPath = Files.createTempFile("leaf_", "_" + file.getOriginalFilename());
+                    Files.write(tempImgPath, fileBytes);
 
-            if (features == null || features.isEmpty()) {
+                    try {
+                        File scratchDir = new File("scratch");
+                        if (!scratchDir.exists())
+                            scratchDir.mkdirs();
+                        Files.copy(tempImgPath, Path.of("scratch", "user_uploaded_image.jpg"),
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    } catch (Exception ignored) {
+                    }
+
+                    extractionResult = runFeatureExtractionScript(tempImgPath.toString(), cleanDataset);
+                    Files.deleteIfExists(tempImgPath);
+
+                    if (extractionResult != null && extractionResult.features() != null
+                            && !extractionResult.features().isEmpty()) {
+                        lastImageSignature = imageSignature;
+                        lastExtractionResult = extractionResult;
+                    }
+                }
+            }
+
+            if (extractionResult == null || extractionResult.features() == null
+                    || extractionResult.features().isEmpty()) {
                 System.err.println("❌ Feature extraction failed for: " + file.getOriginalFilename());
                 return ResponseEntity.badRequest().body(Map.of("error",
                         "Inception-V3 feature extraction failed for uploaded image file. Please check image format."));
             }
 
-            PredictionRequest req = new PredictionRequest(cleanDataset, cleanAlgo, features);
+            if (extractionResult.detectedDataset() != null && !extractionResult.detectedDataset().isBlank()) {
+                cleanDataset = extractionResult.detectedDataset().toLowerCase().trim();
+            }
+
+            System.out.println("   Auto-Detected Dataset: " + cleanDataset + ", Algorithm: " + cleanAlgo);
+
+            PredictionRequest req = new PredictionRequest(cleanDataset, cleanAlgo, extractionResult.features());
             ResponseEntity<?> resp = executePrediction(req);
             if (resp.getBody() instanceof PredictionResponse pr) {
                 System.out.println("   Result: " + pr.predictedClass() + " (Score: " + pr.confidenceScore() + ")");
@@ -456,13 +585,17 @@ public class PlantPredictionController {
     }
 
     // Helper Methods
-    private Map<String, Double> runFeatureExtractionScript(String imgPath, String dataset) {
+    private ExtractionResult runFeatureExtractionScript(String imgPath, String dataset) {
         Map<String, Double> map = new LinkedHashMap<>();
+        String detectedDataset = (dataset != null && !dataset.equalsIgnoreCase("auto") && !dataset.isBlank())
+                ? dataset.toLowerCase().trim()
+                : "swedish";
         try {
             String scriptPath = resolveScriptPath();
             String pythonCmd = resolvePythonCommand();
 
-            ProcessBuilder pb = new ProcessBuilder(pythonCmd, scriptPath, "--image", imgPath, "--dataset", dataset);
+            ProcessBuilder pb = new ProcessBuilder(pythonCmd, scriptPath, "--image", imgPath, "--dataset",
+                    dataset != null ? dataset : "auto");
             Process proc = pb.start();
 
             // Asynchronously read streams to prevent buffer deadlock
@@ -512,6 +645,12 @@ public class PlantPredictionController {
                 try {
                     ObjectMapper mapper = new ObjectMapper();
                     JsonNode root = mapper.readTree(rawStr);
+                    if (root.has("detected_dataset") && !root.get("detected_dataset").isNull()) {
+                        String dsVal = root.get("detected_dataset").asText();
+                        if (dsVal != null && !dsVal.isBlank()) {
+                            detectedDataset = dsVal.toLowerCase().trim();
+                        }
+                    }
                     if (root.has("features")) {
                         JsonNode feats = root.get("features");
                         feats.fields().forEachRemaining(entry -> {
@@ -519,7 +658,9 @@ public class PlantPredictionController {
                         });
                     } else {
                         root.fields().forEachRemaining(entry -> {
-                            map.put(entry.getKey(), entry.getValue().asDouble());
+                            if (entry.getValue().isNumber()) {
+                                map.put(entry.getKey(), entry.getValue().asDouble());
+                            }
                         });
                     }
                 } catch (Exception parseErr) {
@@ -545,7 +686,7 @@ public class PlantPredictionController {
         } catch (Exception e) {
             System.err.println("❌ Script feature extraction error: " + e.getMessage());
         }
-        return map;
+        return new ExtractionResult(detectedDataset, map);
     }
 
     private Map<String, Double> generateSampleFeatures(String dataset) {
