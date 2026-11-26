@@ -161,41 +161,89 @@ def _load_or_build_dataset_reference() -> dict[str, np.ndarray] | None:
     return normalized_matrices
 
 
-def detect_dataset_from_vector(vec_arr: np.ndarray, fallback: str = "swedish") -> tuple[str, dict[str, float]]:
+LEAF_SIMILARITY_THRESHOLD = 0.72
+LEAF_TOP10_THRESHOLD = 0.69
+
+
+def validate_image_sanity(raw_img: Image.Image) -> tuple[bool, str | None]:
     """
-    Identifies whether the extracted 2048-D Inception-V3 leaf feature vector belongs
-    to the Swedish, Flavia, or Philippine leaf dataset via cosine similarity against
-    the reference dataset embeddings.
+    Fast pre-check rejecting corrupted, tiny, or blank/solid-color images
+    before running Inception-V3 inference.
+    """
+    w, h = raw_img.size
+    if w < 16 or h < 16:
+        return False, "The uploaded image is too small to contain a recognizable plant leaf."
+
+    sample = np.asarray(raw_img.resize((64, 64)), dtype=np.float32)
+    if float(np.std(sample)) < 3.0:
+        return False, "Not identified as a leaf — the uploaded image appears blank or uniform in color."
+
+    return True, None
+
+
+def detect_dataset_from_vector(
+    vec_arr: np.ndarray, fallback: str = "swedish"
+) -> tuple[str, dict[str, float], bool, float, str | None]:
+    """
+    Identifies whether the extracted 2048-D Inception-V3 feature vector represents a real
+    plant leaf and determines whether it belongs to the Swedish, Flavia, or Philippine
+    leaf dataset via cosine similarity against the 8,003 reference leaf embeddings.
     """
     ref = _load_or_build_dataset_reference()
     if not ref:
         clean_fb = "philippine" if "philippine" in fallback.lower() else ("flavia" if "flavia" in fallback.lower() else "swedish")
-        return clean_fb, {}
+        return clean_fb, {}, True, 1.0, None
 
     q = vec_arr.astype(np.float32)
     q_norm = q / (float(np.linalg.norm(q)) + 1e-8)
 
     scores: dict[str, float] = {}
+    top10_scores: dict[str, float] = {}
     for ds_name, mat in ref.items():
         sims = mat.astype(np.float32) @ q_norm
-        max_sim = float(np.max(sims))
-        top3_sim = float(np.sort(sims)[-3:].mean()) if len(sims) >= 3 else max_sim
+        sorted_sims = np.sort(sims)
+        max_sim = float(sorted_sims[-1])
+        top3_sim = float(sorted_sims[-3:].mean()) if len(sorted_sims) >= 3 else max_sim
+        top10_sim = float(sorted_sims[-10:].mean()) if len(sorted_sims) >= 10 else top3_sim
         # Combine peak nearest-neighbor similarity (80%) and top-3 neighborhood consensus (20%)
         scores[ds_name] = round(0.8 * max_sim + 0.2 * top3_sim, 6)
+        top10_scores[ds_name] = round(top10_sim, 6)
 
     best_ds = max(scores, key=lambda k: scores[k])
-    return best_ds, scores
+    best_score = scores[best_ds]
+    best_top10 = top10_scores[best_ds]
+
+    is_leaf = (best_score >= LEAF_SIMILARITY_THRESHOLD) and (best_top10 >= LEAF_TOP10_THRESHOLD)
+    reason = None
+    if not is_leaf:
+        reason = (
+            "Not identified as a leaf. Classification was stopped — please upload a clear photo of a plant leaf."
+        )
+
+    return best_ds, scores, is_leaf, best_score, reason
 
 
 def extract_inception_v3_features(image_path: str, feature_count: int = 2048, dataset_type: str = "auto"):
     """
-    Extracts 2048-dimensional deep feature embeddings aligned with Google TensorFlow/Keras Inception-V3
-    and automatically identifies the source dataset (swedish, flavia, or philippine).
+    Extracts 2048-dimensional deep feature embeddings aligned with Google TensorFlow/Keras Inception-V3,
+    validates that the image actually contains a plant leaf, and identifies the source dataset
+    (swedish, flavia, or philippine).
     """
     if not os.path.exists(image_path):
         raise FileNotFoundError(f"Image file does not exist: {image_path}")
 
     raw_img = Image.open(image_path).convert("RGB")
+
+    sane, sanity_reason = validate_image_sanity(raw_img)
+    if not sane:
+        return {
+            "is_leaf": False,
+            "leaf_confidence": 0.0,
+            "rejection_reason": sanity_reason,
+            "detected_dataset": None,
+            "dataset_similarity": {},
+            "features": {},
+        }
 
     try:
         extracted_vector = None
@@ -260,7 +308,20 @@ def extract_inception_v3_features(image_path: str, feature_count: int = 2048, da
         else:
             calibrated_vec = vec_arr
 
-        detected_ds, similarity_scores = detect_dataset_from_vector(calibrated_vec, fallback=dataset_type)
+        detected_ds, similarity_scores, is_leaf, leaf_conf, rejection_reason = detect_dataset_from_vector(
+            calibrated_vec, fallback=dataset_type
+        )
+
+        if not is_leaf:
+            return {
+                "is_leaf": False,
+                "leaf_confidence": round(leaf_conf, 4),
+                "rejection_reason": rejection_reason,
+                "detected_dataset": detected_ds,
+                "dataset_similarity": similarity_scores,
+                "features": {},
+            }
+
         effective_ds = detected_ds if dataset_type.lower() in ("auto", "") else detected_ds
         prefix = "n" if "philippine" in effective_ds.lower() else "Att"
 
@@ -269,6 +330,9 @@ def extract_inception_v3_features(image_path: str, feature_count: int = 2048, da
             features[f"{prefix}{i}"] = round(float(val), 6)
 
         return {
+            "is_leaf": True,
+            "leaf_confidence": round(leaf_conf, 4),
+            "rejection_reason": None,
             "detected_dataset": detected_ds,
             "dataset_similarity": similarity_scores,
             "features": features,
@@ -300,6 +364,9 @@ def extract_inception_v3_features(image_path: str, feature_count: int = 2048, da
             features[f"{prefix}{i}"] = round(float(val), 6)
 
         return {
+            "is_leaf": True,
+            "leaf_confidence": 0.0,
+            "rejection_reason": None,
             "detected_dataset": detected_ds,
             "features": features,
         }

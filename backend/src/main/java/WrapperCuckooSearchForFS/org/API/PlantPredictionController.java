@@ -184,7 +184,12 @@ public class PlantPredictionController {
             String description, List<String> uses) {
     }
 
-    private record ExtractionResult(String detectedDataset, Map<String, Double> features) {
+    private record ExtractionResult(
+            boolean isLeaf,
+            double leafConfidence,
+            String rejectionReason,
+            String detectedDataset,
+            Map<String, Double> features) {
     }
 
     private final Object extractionCacheLock = new Object();
@@ -339,10 +344,12 @@ public class PlantPredictionController {
             ExtractionResult extractionResult;
             synchronized (extractionCacheLock) {
                 if (imageSignature.equals(lastImageSignature) && lastExtractionResult != null
-                        && lastExtractionResult.features() != null && !lastExtractionResult.features().isEmpty()) {
+                        && (!lastExtractionResult.isLeaf()
+                                || (lastExtractionResult.features() != null
+                                        && !lastExtractionResult.features().isEmpty()))) {
                     extractionResult = lastExtractionResult;
-                    System.out.println("⚡ [CACHE HIT] Reusing extracted 2,048 features & detected dataset: "
-                            + extractionResult.detectedDataset());
+                    System.out.println("⚡ [CACHE HIT] Reusing validation/extraction result (isLeaf="
+                            + extractionResult.isLeaf() + ", dataset=" + extractionResult.detectedDataset() + ")");
                 } else {
                     Path tempImgPath = Files.createTempFile("leaf_", "_" + file.getOriginalFilename());
                     Files.write(tempImgPath, fileBytes);
@@ -359,17 +366,35 @@ public class PlantPredictionController {
                     extractionResult = runFeatureExtractionScript(tempImgPath.toString(), cleanDataset);
                     Files.deleteIfExists(tempImgPath);
 
-                    if (extractionResult != null && extractionResult.features() != null
-                            && !extractionResult.features().isEmpty()) {
+                    if (extractionResult != null && (!extractionResult.isLeaf()
+                            || (extractionResult.features() != null && !extractionResult.features().isEmpty()))) {
                         lastImageSignature = imageSignature;
                         lastExtractionResult = extractionResult;
                     }
                 }
             }
 
-            if (extractionResult == null || extractionResult.features() == null
-                    || extractionResult.features().isEmpty()) {
+            if (extractionResult == null) {
                 System.err.println("❌ Feature extraction failed for: " + file.getOriginalFilename());
+                return ResponseEntity.badRequest().body(Map.of("error",
+                        "Inception-V3 feature extraction failed for uploaded image file. Please check image format."));
+            }
+
+            if (!extractionResult.isLeaf()) {
+                String reason = (extractionResult.rejectionReason() != null
+                        && !extractionResult.rejectionReason().isBlank())
+                                ? extractionResult.rejectionReason()
+                                : "Not identified as a leaf. Classification was stopped — please upload a clear photo of a plant leaf.";
+                System.out.println("🚫 [NON-LEAF REJECTED] " + file.getOriginalFilename()
+                        + " (leafConfidence=" + extractionResult.leafConfidence() + "): " + reason);
+                return ResponseEntity.unprocessableEntity().body(Map.of(
+                        "error", reason,
+                        "code", "NOT_A_LEAF",
+                        "leafConfidence", extractionResult.leafConfidence()));
+            }
+
+            if (extractionResult.features() == null || extractionResult.features().isEmpty()) {
+                System.err.println("❌ Feature extraction returned empty vector for: " + file.getOriginalFilename());
                 return ResponseEntity.badRequest().body(Map.of("error",
                         "Inception-V3 feature extraction failed for uploaded image file. Please check image format."));
             }
@@ -587,6 +612,9 @@ public class PlantPredictionController {
     // Helper Methods
     private ExtractionResult runFeatureExtractionScript(String imgPath, String dataset) {
         Map<String, Double> map = new LinkedHashMap<>();
+        boolean isLeaf = true;
+        double leafConfidence = 0.0;
+        String rejectionReason = null;
         String detectedDataset = (dataset != null && !dataset.equalsIgnoreCase("auto") && !dataset.isBlank())
                 ? dataset.toLowerCase().trim()
                 : "swedish";
@@ -645,18 +673,27 @@ public class PlantPredictionController {
                 try {
                     ObjectMapper mapper = new ObjectMapper();
                     JsonNode root = mapper.readTree(rawStr);
+                    if (root.has("is_leaf") && !root.get("is_leaf").isNull()) {
+                        isLeaf = root.get("is_leaf").asBoolean(true);
+                    }
+                    if (root.has("leaf_confidence") && root.get("leaf_confidence").isNumber()) {
+                        leafConfidence = root.get("leaf_confidence").asDouble(0.0);
+                    }
+                    if (root.has("rejection_reason") && !root.get("rejection_reason").isNull()) {
+                        rejectionReason = root.get("rejection_reason").asText();
+                    }
                     if (root.has("detected_dataset") && !root.get("detected_dataset").isNull()) {
                         String dsVal = root.get("detected_dataset").asText();
                         if (dsVal != null && !dsVal.isBlank()) {
                             detectedDataset = dsVal.toLowerCase().trim();
                         }
                     }
-                    if (root.has("features")) {
+                    if (root.has("features") && root.get("features").isObject()) {
                         JsonNode feats = root.get("features");
                         feats.fields().forEachRemaining(entry -> {
                             map.put(entry.getKey(), entry.getValue().asDouble());
                         });
-                    } else {
+                    } else if (isLeaf) {
                         root.fields().forEachRemaining(entry -> {
                             if (entry.getValue().isNumber()) {
                                 map.put(entry.getKey(), entry.getValue().asDouble());
@@ -686,7 +723,7 @@ public class PlantPredictionController {
         } catch (Exception e) {
             System.err.println("❌ Script feature extraction error: " + e.getMessage());
         }
-        return new ExtractionResult(detectedDataset, map);
+        return new ExtractionResult(isLeaf, leafConfidence, rejectionReason, detectedDataset, map);
     }
 
     private Map<String, Double> generateSampleFeatures(String dataset) {

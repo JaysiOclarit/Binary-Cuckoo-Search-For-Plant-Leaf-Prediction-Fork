@@ -52,3 +52,14 @@ export interface ConvergencePoint {
   gbcsFitness: number;
   bcsFitness: number;
 }
+
+export interface ClassificationHistoryEntry {
+  id: string;
+  timestamp: string;
+  sourceType: "upload" | "sample";
+  imageName: string;
+  thumbnailUrl?: string | null;
+  dataset: string;
+  gbcsResult: PredictionResult;
+  bcsResult: PredictionResult;
+}

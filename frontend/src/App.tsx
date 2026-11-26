@@ -1,12 +1,64 @@
 import React, { useState, useEffect, Suspense, lazy } from "react";
 import { Navbar } from "./components/Navbar";
+import { HomePage } from "./components/HomePage";
 import { LeafClassifier } from "./components/LeafClassifier";
 import {
   PredictionResult,
   ComparisonResult,
   AnalyticsMetric,
   ConvergencePoint,
+  ClassificationHistoryEntry,
 } from "./types";
+import { normalizeSpeciesKey } from "./utils/philippinePlantNames";
+
+const HISTORY_STORAGE_KEY = "leaf_classification_history_v1";
+const MAX_HISTORY_ENTRIES = 25;
+
+function getHistoryLeafKey(entry: ClassificationHistoryEntry): string {
+  const ds = (entry.dataset || "").toLowerCase().trim();
+  const species = normalizeSpeciesKey(entry.gbcsResult?.predictedClass || "");
+  return `${ds}::${species}`;
+}
+
+function deduplicateHistory(
+  entries: ClassificationHistoryEntry[],
+): ClassificationHistoryEntry[] {
+  const seen = new Set<string>();
+  const unique: ClassificationHistoryEntry[] = [];
+  for (const item of entries) {
+    const key = getHistoryLeafKey(item);
+    if (!seen.has(key)) {
+      seen.add(key);
+      unique.push(item);
+    }
+  }
+  return unique.slice(0, MAX_HISTORY_ENTRIES);
+}
+
+function loadStoredHistory(): ClassificationHistoryEntry[] {
+  try {
+    const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? deduplicateHistory(parsed) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveStoredHistory(entries: ClassificationHistoryEntry[]) {
+  try {
+    localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(entries));
+  } catch {
+    try {
+      // Fallback without thumbnails if localStorage quota is tight
+      const stripped = entries.map((e) => ({ ...e, thumbnailUrl: null }));
+      localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(stripped));
+    } catch {
+      // Ignore storage errors in restricted environments
+    }
+  }
+}
 
 // Lazy-load heavy analytical visualization components to drastically cut initial bundle
 const SideBySideBenchmark = lazy(() =>
@@ -26,7 +78,7 @@ const ThesisAnalytics = lazy(() =>
 );
 
 export const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<string>("classifier");
+  const [activeTab, setActiveTab] = useState<string>("home");
   const [selectedDataset, setSelectedDataset] = useState<string>("swedish");
   const [apiStatus, setApiStatus] = useState<boolean>(false);
   const [latestGBCS, setLatestGBCS] = useState<PredictionResult | null>(null);
@@ -35,6 +87,9 @@ export const App: React.FC = () => {
     url: string;
     name: string;
   } | null>(null);
+  const [classificationHistory, setClassificationHistory] = useState<
+    ClassificationHistoryEntry[]
+  >(() => loadStoredHistory());
 
   useEffect(() => {
     // Ping Spring Boot API health check
@@ -71,9 +126,13 @@ export const App: React.FC = () => {
 
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      throw new Error(
+      const apiError = new Error(
         errData.error || `Backend returned HTTP error status ${res.status}`,
-      );
+      ) as Error & { code?: string };
+      if (errData.code) {
+        apiError.code = errData.code;
+      }
+      throw apiError;
     }
 
     return await res.json();
@@ -163,6 +222,35 @@ export const App: React.FC = () => {
     setLatestGBCS(gbcsResult);
     setLatestBCS(bcsResult);
     setClassifiedImage(specimenImage);
+  };
+
+  const handleAddHistory = (entry: ClassificationHistoryEntry) => {
+    setClassificationHistory((prev) => {
+      const entryKey = getHistoryLeafKey(entry);
+      const withoutSameLeaf = prev.filter(
+        (item) => getHistoryLeafKey(item) !== entryKey,
+      );
+      const next = [entry, ...withoutSameLeaf].slice(0, MAX_HISTORY_ENTRIES);
+      saveStoredHistory(next);
+      return next;
+    });
+  };
+
+  const handleDeleteHistoryEntry = (id: string) => {
+    setClassificationHistory((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      saveStoredHistory(next);
+      return next;
+    });
+  };
+
+  const handleClearHistory = () => {
+    setClassificationHistory([]);
+    try {
+      localStorage.removeItem(HISTORY_STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
   };
 
   const handleFetchAnalytics = async (): Promise<AnalyticsMetric[]> => {
@@ -308,6 +396,8 @@ export const App: React.FC = () => {
       />
 
       <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 lg:px-6 py-5">
+        {activeTab === "home" && <HomePage onNavigate={setActiveTab} />}
+
         {activeTab === "classifier" && (
           <LeafClassifier
             setSelectedDataset={setSelectedDataset}
@@ -317,6 +407,10 @@ export const App: React.FC = () => {
             initialGBCS={latestGBCS}
             initialBCS={latestBCS}
             initialImage={classifiedImage}
+            history={classificationHistory}
+            onAddHistory={handleAddHistory}
+            onDeleteHistoryEntry={handleDeleteHistoryEntry}
+            onClearHistory={handleClearHistory}
           />
         )}
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Leaf, Activity, Layers, BarChart3, Radio } from 'lucide-react';
+import { Home, Leaf, Activity, Layers, BarChart3, Radio } from 'lucide-react';
 
 interface NavbarProps {
   activeTab: string;
@@ -13,6 +13,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   apiStatus,
 }) => {
   const navItems = [
+    { id: 'home', label: 'Home', icon: Home },
     { id: 'classifier', label: 'Leaf Classifier', icon: Leaf },
     { id: 'benchmark', label: 'Model Benchmark', icon: Layers },
     { id: 'simulator', label: 'Convergence', icon: Activity },

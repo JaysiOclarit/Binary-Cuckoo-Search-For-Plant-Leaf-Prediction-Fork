@@ -175,11 +175,17 @@ Simply double-click **`START_APPLICATION.bat`** from the project root folder.
 If you are developing or testing both the backend and frontend simultaneously:
 
 #### Step 1: Initialize the Frontend (First time only)
-In your terminal, navigate to the `frontend` folder and install packages:
+In your terminal, navigate to the `frontend` folder and install packages (this installs all React, Vite, Tailwind, Recharts, and `utif` dependencies):
 ```powershell
 cd frontend
 npm install
 ```
+> [!NOTE]
+> **TIFF Image Preview Support (`utif`)**: The frontend uses [`utif`](https://www.npmjs.com/package/utif) to decode and preview `.tif` / `.tiff` leaf images (such as those in the Swedish Leaf dataset) in the browser. It is included in `frontend/package.json` and installed automatically via `npm install`. If you are updating an existing checkout and need to install it explicitly, run:
+> ```powershell
+> cd frontend
+> npm install utif @types/utif
+> ```
 
 #### Step 2: Start the Backend Server (Terminal 1)
 ```powershell
@@ -277,7 +283,7 @@ This utility:
 
 * **Backend**: Java 17 / 27, Spring Boot 3.2, Oracle Tribuo 4.3.1, Apache Commons Math 3.6, oj! Algorithms
 * **Feature Extraction**: Orange Data Mining 3 (Image Analytics) / Inception-V3 CNN, PyTorch CPU, Torchvision, Pillow
-* **Frontend**: React 19, Vite 8, TypeScript, Tailwind CSS v4, Recharts, Lucide React, Canvas Confetti
+* **Frontend**: React 19, Vite 8, TypeScript, Tailwind CSS v4, Recharts, Lucide React, UTIF (`.tif`/`.tiff` image decoding), Canvas Confetti
 * **Containerization**: Docker, Docker Compose, Nginx Alpine, Eclipse Temurin 17 JRE
 * **Supported OS**: Windows 10/11, macOS (Apple Silicon / Intel), Ubuntu / Debian Linux
 
