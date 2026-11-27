@@ -37,8 +37,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
-# Shared cache dirs (writable for non-root UID 1000 used by Hugging Face Spaces)
-ENV PORT=7860 \
+# Shared cache dirs (writable for non-root containers; Railway injects PORT automatically)
+ENV PORT=8080 \
     PYTHON_CMD=python3 \
     TORCH_HOME=/app/.cache/torch \
     HF_HOME=/app/.cache/huggingface \
@@ -63,6 +63,6 @@ COPY backend/scratch/dataset_embeddings_cache.npz /app/scratch/dataset_embedding
 
 RUN chmod -R 777 /app/scratch
 
-EXPOSE 7860
+EXPOSE 8080
 
-ENTRYPOINT ["java", "-Xmx4g", "-jar", "/app/app.jar"]
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=55.0", "-jar", "/app/app.jar"]

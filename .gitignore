@@ -60,7 +60,9 @@ media/
 # =====================================================================
 scratch/
 **/scratch/
-backend/scratch/
+!backend/scratch/
+backend/scratch/*
+!backend/scratch/dataset_embeddings_cache.npz
 CD_DISTRIBUTION_PACKAGE/
 
 # =====================================================================
@@ -100,6 +102,7 @@ Research Paper/
 docs/
 figures/
 *.pdf
+!frontend/public/Thesis_Document.pdf
 *.docx
 *.pptx
 
