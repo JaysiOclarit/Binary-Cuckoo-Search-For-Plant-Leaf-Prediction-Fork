@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Upload,
   Leaf,
@@ -16,6 +16,7 @@ import {
   Trash2,
   Clock,
   X,
+  Camera,
 } from "lucide-react";
 import UTIF from "utif";
 import { PredictionResult, ClassificationHistoryEntry } from "../types";
@@ -86,6 +87,23 @@ export const LeafClassifier: React.FC<LeafClassifierProps> = ({
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [activePreset, setActivePreset] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState<boolean>(false);
+  const [showMobileResultModal, setShowMobileResultModal] =
+    useState<boolean>(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const isSmallScreen =
+      typeof window !== "undefined" && window.innerWidth < 1024;
+    if (showHistory || (showMobileResultModal && isSmallScreen)) {
+      document.body.style.overflow = "hidden";
+    } else {
+      document.body.style.overflow = "";
+    }
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [showHistory, showMobileResultModal]);
 
   // Pre-loaded Leaf Presets for Live Testing across Datasets
   const presetSpecimens = [
@@ -170,12 +188,14 @@ export const LeafClassifier: React.FC<LeafClassifierProps> = ({
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
+      e.target.value = "";
       setSelectedFile(file);
       setActivePreset(null);
       setResults(null);
       setClassifiedSpecimen(null);
       setError(null);
       setErrorCode(null);
+      setShowMobileResultModal(false);
       try {
         const dataUrl = await readFileAsDataUrl(file);
         setPreviewUrl(dataUrl);
@@ -217,6 +237,7 @@ export const LeafClassifier: React.FC<LeafClassifierProps> = ({
     setError(null);
     setErrorCode(null);
     setShowHistory(false);
+    setShowMobileResultModal(true);
     setSelectedDataset(entry.dataset.toLowerCase());
     setResults({ gbcs: entry.gbcsResult, bcs: entry.bcsResult });
     if (entry.sourceType === "upload" && entry.thumbnailUrl) {
@@ -254,6 +275,7 @@ export const LeafClassifier: React.FC<LeafClassifierProps> = ({
     setLoading(true);
     setError(null);
     setErrorCode(null);
+    setShowMobileResultModal(true);
 
     try {
       const [gbcsRes, bcsRes] = await Promise.all([
@@ -262,16 +284,6 @@ export const LeafClassifier: React.FC<LeafClassifierProps> = ({
       ]);
       setResults({ gbcs: gbcsRes, bcs: bcsRes });
       onDualResults(gbcsRes, bcsRes, null);
-      onAddHistory({
-        id: `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-        timestamp: new Date().toISOString(),
-        sourceType: "sample",
-        imageName: preset.name,
-        thumbnailUrl: null,
-        dataset: gbcsRes.dataset || preset.dataset,
-        gbcsResult: gbcsRes,
-        bcsResult: bcsRes,
-      });
     } catch (err: any) {
       setError(err.message || "Classification failed");
       setErrorCode(err?.code || null);
@@ -285,6 +297,7 @@ export const LeafClassifier: React.FC<LeafClassifierProps> = ({
     setLoading(true);
     setError(null);
     setErrorCode(null);
+    setShowMobileResultModal(true);
 
     try {
       const imgUrl = previewUrl ?? (await readFileAsDataUrl(selectedFile));
@@ -377,21 +390,25 @@ export const LeafClassifier: React.FC<LeafClassifierProps> = ({
             </div>
 
             {isPhilippine && (localName || commonName) && (
-              <div className="mt-2 pt-2 border-t border-slate-800/80 space-y-1 text-xs">
+              <div className="mt-2 pt-2 border-t border-slate-800/80 space-y-1.5 sm:space-y-1 text-xs">
                 {localName && (
-                  <div className="flex items-baseline justify-between gap-3">
+                  <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5 sm:gap-3">
                     <span className="text-[10px] uppercase font-semibold tracking-wider text-slate-400 shrink-0">
                       Local (Tagalog / Bisaya)
                     </span>
-                    <span className="font-bold text-emerald-400 text-right">{localName}</span>
+                    <span className="font-bold text-emerald-400 sm:text-right break-words">
+                      {localName}
+                    </span>
                   </div>
                 )}
                 {commonName && (
-                  <div className="flex items-baseline justify-between gap-3">
+                  <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5 sm:gap-3">
                     <span className="text-[10px] uppercase font-semibold tracking-wider text-slate-400 shrink-0">
                       Common English
                     </span>
-                    <span className="font-medium text-slate-200 text-right">{commonName}</span>
+                    <span className="font-medium text-slate-200 sm:text-right break-words">
+                      {commonName}
+                    </span>
                   </div>
                 )}
               </div>
@@ -509,13 +526,180 @@ export const LeafClassifier: React.FC<LeafClassifierProps> = ({
     ? Math.abs(results.gbcs.featureCount - results.bcs.featureCount)
     : 0;
 
+  const renderClassificationBody = () => {
+    if (loading) {
+      return (
+        <div
+          className={`${
+            selectedFile ? "min-h-[160px] lg:h-[220px]" : "min-h-[150px] lg:h-44"
+          } flex flex-col items-center justify-center text-center space-y-3 transition-all`}
+        >
+          <div className="w-10 h-10 rounded-full border-2 border-emerald-500/20 border-t-emerald-500 animate-spin flex items-center justify-center">
+            <Leaf className="w-4 h-4 text-emerald-400" />
+          </div>
+          <div>
+            <p className="text-xs font-bold text-slate-200">
+              Classifying Plant Leaf...
+            </p>
+            <p className="text-[11px] text-slate-400 mt-0.5">
+              Identifying plant leaf and evaluating GBCS &amp; BCS models
+            </p>
+          </div>
+        </div>
+      );
+    }
+
+    if (error) {
+      if (
+        errorCode === "NOT_A_LEAF" ||
+        error.toLowerCase().includes("not identified as a leaf") ||
+        error.toLowerCase().includes("feature extraction failed")
+      ) {
+        return (
+          <div
+            className={`${
+              selectedFile
+                ? "min-h-[160px] lg:min-h-[220px]"
+                : "min-h-[150px] lg:min-h-[176px]"
+            } p-4 sm:p-5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-200 flex flex-col items-center justify-center text-center space-y-2.5`}
+          >
+            <div className="w-10 h-10 rounded-full bg-amber-500/15 border border-amber-500/30 flex items-center justify-center">
+              <AlertCircle className="w-5 h-5 text-amber-400" />
+            </div>
+            <div className="space-y-1 max-w-md">
+              <div className="text-sm font-bold text-amber-300">
+                Not Identified as a Leaf
+              </div>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                {errorCode === "NOT_A_LEAF"
+                  ? error
+                  : "The uploaded image was not identified as a leaf. Classification was stopped."}
+              </p>
+              <p className="text-[11px] text-slate-400 pt-1">
+                Please upload a clear, centered photo of a plant leaf.
+              </p>
+            </div>
+          </div>
+        );
+      }
+
+      return (
+        <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-start space-x-3">
+          <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+          <div>
+            <div className="font-bold">Inference Error</div>
+            <div className="mt-0.5">{error}</div>
+          </div>
+        </div>
+      );
+    }
+
+    if (results) {
+      return (
+        <div className="space-y-3">
+          {/* Classified Image Preview */}
+          {classifiedSpecimen ? (
+            <div className="flex items-center space-x-3 p-2.5 rounded-xl bg-slate-950/80 border border-slate-800">
+              <div className="w-14 h-14 rounded-lg bg-slate-900 border border-slate-800 p-1 flex items-center justify-center shrink-0 overflow-hidden">
+                <img
+                  src={classifiedSpecimen.url}
+                  alt={classifiedSpecimen.name}
+                  className="w-full h-full object-contain rounded"
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[10px] uppercase font-semibold tracking-wider text-slate-400">
+                  Evaluated Leaf Image
+                </div>
+                <div className="text-xs font-bold text-white truncate mt-0.5">
+                  {classifiedSpecimen.name}
+                </div>
+                <div className="text-xs text-slate-300 capitalize mt-0.5">
+                  Identified plant leaf:{" "}
+                  <strong className="text-emerald-400 font-bold">
+                    {results.gbcs.dataset} Leaf
+                  </strong>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs">
+              <div className="text-slate-300">
+                Sample Leaf:{" "}
+                <strong className="text-white italic">{activePreset}</strong>
+              </div>
+              <div className="text-slate-300 capitalize">
+                Identified plant leaf:{" "}
+                <strong className="text-emerald-400 font-bold">
+                  {results.gbcs.dataset} Leaf
+                </strong>
+              </div>
+            </div>
+          )}
+
+          {/* Objective Model Differences Bar */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 divide-y divide-slate-800/80 sm:divide-y-0 sm:gap-2.5 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800/90 text-xs">
+            <div className="px-2 py-1.5 sm:py-0.5 flex items-center justify-between sm:block">
+              <div className="text-[10px] uppercase font-semibold text-slate-400">
+                Species Agreement
+              </div>
+              <div
+                className={`font-bold sm:mt-0.5 ${sameSpecies ? "text-emerald-400" : "text-amber-400"}`}
+              >
+                {sameSpecies ? "Matching" : "Divergent"}
+              </div>
+            </div>
+            <div className="px-2 py-1.5 sm:py-0.5 sm:border-l sm:border-slate-800 flex items-center justify-between sm:block">
+              <div className="text-[10px] uppercase font-semibold text-slate-400">
+                Top-1 Confidence
+              </div>
+              <div className="font-mono font-bold text-white sm:mt-0.5">
+                <span>{gbcsTopConf.toFixed(1)}%</span>
+                <span className="text-slate-500 mx-1.5">vs</span>
+                <span>{bcsTopConf.toFixed(1)}%</span>
+              </div>
+            </div>
+            <div className="px-2 py-1.5 sm:py-0.5 sm:border-l sm:border-slate-800 flex items-center justify-between sm:block">
+              <div className="text-[10px] uppercase font-semibold text-slate-400">
+                Feature Delta
+              </div>
+              <div className="font-mono font-bold text-white sm:mt-0.5">
+                Δ {featureDelta} features
+              </div>
+            </div>
+          </div>
+
+          {/* Side-by-Side GBCS & BCS Result Cards */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            {renderModelResultCard(results.gbcs, true)}
+            {renderModelResultCard(results.bcs, false)}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        className={`${
+          selectedFile ? "min-h-[140px] lg:h-[220px]" : "min-h-[130px] lg:h-44"
+        } flex flex-col items-center justify-center text-center space-y-2 text-slate-400 transition-all px-4`}
+      >
+        <Leaf className="w-8 h-8 text-slate-700" />
+        <p className="text-xs">
+          Upload a plant leaf image or select a sample leaf to compare model
+          outputs.
+        </p>
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-5">
       {/* Module Title Bar */}
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-white flex items-center space-x-2">
-            <Leaf className="w-5 h-5 text-emerald-400" />
+      <div className="flex flex-wrap items-start sm:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-lg sm:text-xl font-bold text-white flex items-center space-x-2">
+            <Leaf className="w-5 h-5 text-emerald-400 shrink-0" />
             <span>Plant Leaf Classification</span>
           </h2>
           <p className="text-slate-400 text-xs mt-0.5">
@@ -527,7 +711,7 @@ export const LeafClassifier: React.FC<LeafClassifierProps> = ({
         <button
           type="button"
           onClick={() => setShowHistory(true)}
-          className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800/90 text-slate-200 hover:text-white border border-slate-700/80 hover:border-emerald-500/40 text-xs font-semibold transition-all shrink-0 cursor-pointer"
+          className="inline-flex items-center space-x-2 px-3.5 sm:px-4 py-2 rounded-xl bg-slate-900/80 hover:bg-slate-800/90 text-slate-200 hover:text-white border border-slate-700/80 hover:border-emerald-500/40 text-xs font-semibold transition-all shrink-0 cursor-pointer"
         >
           <History className="w-3.5 h-3.5 text-emerald-400" />
           <span>History</span>
@@ -580,6 +764,7 @@ export const LeafClassifier: React.FC<LeafClassifierProps> = ({
                 </div>
               )}
               <input
+                ref={fileInputRef}
                 type="file"
                 accept="image/*,.tif,.tiff"
                 onChange={handleFileChange}
@@ -587,15 +772,48 @@ export const LeafClassifier: React.FC<LeafClassifierProps> = ({
               />
             </label>
 
+            {/* Mobile-Only Camera & Gallery Capture Controls */}
+            <input
+              ref={cameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={handleFileChange}
+              className="hidden"
+            />
+            <div className="grid grid-cols-2 gap-2.5 mt-3 sm:hidden">
+              <button
+                type="button"
+                onClick={() => cameraInputRef.current?.click()}
+                disabled={loading}
+                className="flex items-center justify-center space-x-2 px-3 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-semibold text-xs transition-all disabled:opacity-50 cursor-pointer"
+              >
+                <Camera className="w-4 h-4 shrink-0" />
+                <span>{selectedFile ? "Retake Photo" : "Take Photo"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={loading}
+                className="flex items-center justify-center space-x-2 px-3 py-2.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-200 border border-slate-700/80 font-semibold text-xs transition-all disabled:opacity-50 cursor-pointer"
+              >
+                <Upload className="w-4 h-4 shrink-0 text-slate-400" />
+                <span>{selectedFile ? "Change File" : "Upload Photo"}</span>
+              </button>
+            </div>
+            <p className="mt-2 text-[10px] text-slate-400 leading-snug sm:hidden">
+              For best real-time accuracy, center a single flat leaf in good lighting (plain light background recommended).
+            </p>
+
             {selectedFile && (
-              <div className="mt-3 flex items-center justify-between gap-2">
+              <div className="mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-2">
                 <span className="text-xs text-slate-400 truncate">
                   File: {selectedFile.name}
                 </span>
                 <button
                   onClick={handleRunClassification}
                   disabled={loading}
-                  className="flex items-center space-x-2 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-bold text-xs hover:opacity-95 transition-all shadow-md shadow-emerald-500/20 disabled:opacity-50 shrink-0"
+                  className="flex items-center justify-center space-x-2 px-3.5 py-2.5 sm:py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-bold text-xs hover:opacity-95 transition-all shadow-md shadow-emerald-500/20 disabled:opacity-50 shrink-0 w-full sm:w-auto cursor-pointer"
                 >
                   {loading ? (
                     <>
@@ -610,6 +828,18 @@ export const LeafClassifier: React.FC<LeafClassifierProps> = ({
                   )}
                 </button>
               </div>
+            )}
+
+            {/* Mobile-only quick reopen button when a result already exists */}
+            {(results || error) && !loading && !showMobileResultModal && (
+              <button
+                type="button"
+                onClick={() => setShowMobileResultModal(true)}
+                className="mt-3 w-full flex items-center justify-center space-x-2 px-3.5 py-2.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 text-emerald-300 border border-emerald-500/30 text-xs font-semibold transition-all lg:hidden cursor-pointer"
+              >
+                <Cpu className="w-3.5 h-3.5" />
+                <span>View Latest Classification Result</span>
+              </button>
             )}
           </div>
 
@@ -677,8 +907,8 @@ export const LeafClassifier: React.FC<LeafClassifierProps> = ({
           </div>
         </div>
 
-        {/* Right Column: Dual Prediction Results & Classification History */}
-        <div className="min-w-0 space-y-5">
+        {/* Right Column (Desktop Side-by-Side): Dual Prediction Results */}
+        <div className="hidden lg:block min-w-0 space-y-5">
           <div className="glass-card rounded-2xl p-4 border border-slate-800">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center space-x-2">
@@ -687,157 +917,60 @@ export const LeafClassifier: React.FC<LeafClassifierProps> = ({
               </h3>
             </div>
 
-            {loading ? (
-              <div
-                className={`${
-                  selectedFile ? "h-[220px]" : "h-44"
-                } flex flex-col items-center justify-center text-center space-y-3 transition-all`}
-              >
-                <div className="w-10 h-10 rounded-full border-2 border-emerald-500/20 border-t-emerald-500 animate-spin flex items-center justify-center">
-                  <Leaf className="w-4 h-4 text-emerald-400" />
-                </div>
-                <div>
-                  <p className="text-xs font-bold text-slate-200">Classifying Plant Leaf...</p>
-                  <p className="text-[11px] text-slate-400 mt-0.5">Identifying plant leaf and evaluating GBCS &amp; BCS models</p>
-                </div>
-              </div>
-            ) : error ? (
-              errorCode === "NOT_A_LEAF" ||
-              error.toLowerCase().includes("not identified as a leaf") ||
-              error.toLowerCase().includes("feature extraction failed") ? (
-                <div
-                  className={`${
-                    selectedFile ? "min-h-[220px]" : "min-h-[176px]"
-                  } p-5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-amber-200 flex flex-col items-center justify-center text-center space-y-2.5`}
-                >
-                  <div className="w-10 h-10 rounded-full bg-amber-500/15 border border-amber-500/30 flex items-center justify-center">
-                    <AlertCircle className="w-5 h-5 text-amber-400" />
-                  </div>
-                  <div className="space-y-1 max-w-md">
-                    <div className="text-sm font-bold text-amber-300">
-                      Not Identified as a Leaf
-                    </div>
-                    <p className="text-xs text-slate-300 leading-relaxed">
-                      {errorCode === "NOT_A_LEAF"
-                        ? error
-                        : "The uploaded image was not identified as a leaf. Classification was stopped."}
-                    </p>
-                    <p className="text-[11px] text-slate-400 pt-1">
-                      Please upload a clear, centered photo of a plant leaf.
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-start space-x-3">
-                  <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
-                  <div>
-                    <div className="font-bold">Inference Error</div>
-                    <div className="mt-0.5">{error}</div>
-                  </div>
-                </div>
-              )
-            ) : results ? (
-              <div className="space-y-3">
-                {/* Classified Image Preview */}
-                {classifiedSpecimen ? (
-                  <div className="flex items-center space-x-3 p-2.5 rounded-xl bg-slate-950/80 border border-slate-800">
-                    <div className="w-14 h-14 rounded-lg bg-slate-900 border border-slate-800 p-1 flex items-center justify-center shrink-0 overflow-hidden">
-                      <img
-                        src={classifiedSpecimen.url}
-                        alt={classifiedSpecimen.name}
-                        className="w-full h-full object-contain rounded"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-[10px] uppercase font-semibold tracking-wider text-slate-400">
-                        Evaluated Leaf Image
-                      </div>
-                      <div className="text-xs font-bold text-white truncate mt-0.5">
-                        {classifiedSpecimen.name}
-                      </div>
-                      <div className="text-xs text-slate-300 capitalize mt-0.5">
-                        Identified plant leaf:{" "}
-                        <strong className="text-emerald-400 font-bold">
-                          {results.gbcs.dataset} Leaf
-                        </strong>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 text-xs">
-                    <div className="text-slate-300">
-                      Sample Leaf:{" "}
-                      <strong className="text-white italic">
-                        {activePreset}
-                      </strong>
-                    </div>
-                    <div className="text-slate-300 capitalize">
-                      Identified plant leaf:{" "}
-                      <strong className="text-emerald-400 font-bold">
-                        {results.gbcs.dataset} Leaf
-                      </strong>
-                    </div>
-                  </div>
-                )}
-
-                {/* Objective Model Differences Bar */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800/90 text-xs">
-                  <div className="px-2 py-0.5">
-                    <div className="text-[10px] uppercase font-semibold text-slate-400">
-                      Species Agreement
-                    </div>
-                    <div className={`font-bold mt-0.5 ${sameSpecies ? "text-emerald-400" : "text-amber-400"}`}>
-                      {sameSpecies ? "Matching" : "Divergent"}
-                    </div>
-                  </div>
-                  <div className="px-2 py-0.5 sm:border-l sm:border-slate-800">
-                    <div className="text-[10px] uppercase font-semibold text-slate-400">
-                      Top-1 Confidence
-                    </div>
-                    <div className="font-mono font-bold text-white mt-0.5">
-                      <span>{gbcsTopConf.toFixed(1)}%</span>
-                      <span className="text-slate-500 mx-1.5">vs</span>
-                      <span>{bcsTopConf.toFixed(1)}%</span>
-                    </div>
-                  </div>
-                  <div className="px-2 py-0.5 sm:border-l sm:border-slate-800">
-                    <div className="text-[10px] uppercase font-semibold text-slate-400">
-                      Feature Delta
-                    </div>
-                    <div className="font-mono font-bold text-white mt-0.5">
-                      Δ {featureDelta} features
-                    </div>
-                  </div>
-                </div>
-
-                {/* Side-by-Side GBCS & BCS Result Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-                  {renderModelResultCard(results.gbcs, true)}
-                  {renderModelResultCard(results.bcs, false)}
-                </div>
-              </div>
-            ) : (
-              <div
-                className={`${
-                  selectedFile ? "h-[220px]" : "h-44"
-                } flex flex-col items-center justify-center text-center space-y-2 text-slate-400 transition-all`}
-              >
-                <Leaf className="w-8 h-8 text-slate-700" />
-                <p className="text-xs">Upload a plant leaf image or select a sample leaf to compare model outputs.</p>
-              </div>
-            )}
+            {renderClassificationBody()}
           </div>
         </div>
       </div>
 
+      {/* Mobile / Tablet Pop-Up Result Modal (No Scrolling Down Required) */}
+      {showMobileResultModal && (
+        <div
+          className="fixed inset-0 z-50 lg:hidden flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-3 sm:p-4"
+          onClick={() => setShowMobileResultModal(false)}
+        >
+          <div
+            className="glass-card w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl border border-slate-700/80 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Sticky Header */}
+            <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-slate-800 bg-slate-950/90 shrink-0">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-white flex items-center space-x-2">
+                <Cpu className="w-4 h-4 text-emerald-400" />
+                <span>Classification Output</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowMobileResultModal(false)}
+                aria-label="Close classification result"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Modal Scrollable Result Content */}
+            <div className="p-4 overflow-y-auto flex-1">
+              {renderClassificationBody()}
+            </div>
+
+            {/* Modal Footer Action */}
+            {!loading && (
+              <div className="px-4 py-3 border-t border-slate-800 bg-slate-950/90 shrink-0">
+                
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Classification History Modal (Shown Only When Clicking "History") */}
       {showHistory && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-3 sm:p-4"
           onClick={() => setShowHistory(false)}
         >
           <div
-            className="glass-card w-full max-w-2xl rounded-2xl p-5 border border-slate-700/80 shadow-2xl space-y-4"
+            className="glass-card w-full max-w-2xl max-h-[85vh] flex flex-col rounded-2xl p-4 sm:p-5 border border-slate-700/80 shadow-2xl space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-800">
@@ -951,7 +1084,7 @@ export const LeafClassifier: React.FC<LeafClassifierProps> = ({
                           </div>
 
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-400 mt-0.5">
-                            <span className="truncate max-w-[180px]">{entry.imageName}</span>
+                            <span className="truncate max-w-[140px] sm:max-w-[180px]">{entry.imageName}</span>
                             <span className="text-slate-600">&bull;</span>
                             <span className="font-mono text-slate-300">
                               GBCS {gbcsPct.toFixed(1)}% / BCS {bcsPct.toFixed(1)}%
@@ -959,11 +1092,14 @@ export const LeafClassifier: React.FC<LeafClassifierProps> = ({
                             {!matching && (
                               <>
                                 <span className="text-slate-600">&bull;</span>
-                                <span className="text-amber-400 italic truncate max-w-[160px]">
+                                <span className="text-amber-400 italic truncate max-w-[140px] sm:max-w-[160px]">
                                   BCS: {bcsSpecies}
                                 </span>
                               </>
                             )}
+                            <span className="text-[10px] text-slate-500 sm:hidden w-full">
+                              {formatHistoryTime(entry.timestamp)}
+                            </span>
                           </div>
                         </div>
                       </div>

@@ -91,66 +91,66 @@ export const SideBySideBenchmark: React.FC<SideBySideBenchmarkProps> = ({
   const allProfiles = Object.values(DATASET_PROFILES);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6 sm:space-y-8">
       {/* Header */}
       <div>
-        <h2 className="text-2xl font-bold text-white flex items-center space-x-2">
-          <Layers className="w-6 h-6 text-emerald-400" />
+        <h2 className="text-xl sm:text-2xl font-bold text-white flex items-center space-x-2">
+          <Layers className="w-5 h-5 sm:w-6 sm:h-6 text-emerald-400 shrink-0" />
           <span>Model Comparison</span>
         </h2>
-        <p className="text-slate-400 text-sm mt-1">
+        <p className="text-slate-400 text-xs sm:text-sm mt-1">
           A simple look at how Proposed GBCS and Baseline BCS select leaf features and differ in approach.
         </p>
       </div>
 
       {/* Top 4 Quick Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="glass-card rounded-2xl p-4 border border-slate-800">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="glass-card rounded-2xl p-3.5 sm:p-4 border border-slate-800">
+          <div className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-400 leading-tight">
             Dataset Size ({profile.label})
           </div>
-          <div className="text-2xl font-extrabold text-white font-mono mt-1">
+          <div className="text-lg sm:text-2xl font-extrabold text-white font-mono mt-1">
             {profile.samples}{' '}
-            <span className="text-xs font-sans font-normal text-slate-400">photos</span>
+            <span className="text-[11px] sm:text-xs font-sans font-normal text-slate-400">photos</span>
           </div>
           <div className="text-[11px] text-slate-400 mt-1">
             Across {profile.speciesCount} plant types
           </div>
         </div>
 
-        <div className="glass-card rounded-2xl p-4 border border-slate-800">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+        <div className="glass-card rounded-2xl p-3.5 sm:p-4 border border-slate-800">
+          <div className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-emerald-400 leading-tight">
             Proposed GBCS
           </div>
-          <div className="text-2xl font-extrabold text-white font-mono mt-1">
+          <div className="text-lg sm:text-2xl font-extrabold text-white font-mono mt-1">
             {profile.gbcsFeatures.toLocaleString()}{' '}
-            <span className="text-xs font-sans font-normal text-slate-400">of 2,048</span>
+            <span className="text-[11px] sm:text-xs font-sans font-normal text-slate-400">of 2,048</span>
           </div>
           <div className="text-[11px] text-teal-400 mt-1">
             Features kept ({profile.gbcsRemovedPct.toFixed(1)}% removed)
           </div>
         </div>
 
-        <div className="glass-card rounded-2xl p-4 border border-slate-800">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+        <div className="glass-card rounded-2xl p-3.5 sm:p-4 border border-slate-800">
+          <div className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-300 leading-tight">
             Baseline BCS
           </div>
-          <div className="text-2xl font-extrabold text-slate-200 font-mono mt-1">
+          <div className="text-lg sm:text-2xl font-extrabold text-slate-200 font-mono mt-1">
             {profile.bcsFeatures.toLocaleString()}{' '}
-            <span className="text-xs font-sans font-normal text-slate-400">of 2,048</span>
+            <span className="text-[11px] sm:text-xs font-sans font-normal text-slate-400">of 2,048</span>
           </div>
           <div className="text-[11px] text-amber-400 mt-1">
             Features kept ({profile.bcsRemovedPct.toFixed(1)}% removed)
           </div>
         </div>
 
-        <div className="glass-card rounded-2xl p-4 border border-slate-800">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+        <div className="glass-card rounded-2xl p-3.5 sm:p-4 border border-slate-800">
+          <div className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-400 leading-tight">
             Overlapping Features
           </div>
-          <div className="text-2xl font-extrabold text-white font-mono mt-1">
+          <div className="text-lg sm:text-2xl font-extrabold text-white font-mono mt-1">
             {profile.overlappingPairs}{' '}
-            <span className="text-xs font-sans font-normal text-slate-400">pairs</span>
+            <span className="text-[11px] sm:text-xs font-sans font-normal text-slate-400">pairs</span>
           </div>
           <div className="text-[11px] text-slate-400 mt-1">
             Similar traits found in {profile.label}
@@ -159,12 +159,12 @@ export const SideBySideBenchmark: React.FC<SideBySideBenchmarkProps> = ({
       </div>
 
       {/* Main Comparison Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
         {/* Left: Plain-English Model Explanation */}
-        <div className="lg:col-span-6 glass-card rounded-2xl p-6 border border-slate-800 flex flex-col justify-between space-y-5">
+        <div className="lg:col-span-6 glass-card rounded-2xl p-4 sm:p-6 border border-slate-800 flex flex-col justify-between space-y-5">
           <div className="space-y-5">
             <div>
-              <h3 className="text-base font-bold text-white flex items-center space-x-2">
+              <h3 className="text-sm sm:text-base font-bold text-white flex items-center space-x-2">
                 <Sliders className="w-4 h-4 text-emerald-400" />
                 <span>How Each Model Works</span>
               </h3>
@@ -174,9 +174,9 @@ export const SideBySideBenchmark: React.FC<SideBySideBenchmarkProps> = ({
             </div>
 
             {/* Features Kept Bars */}
-            <div className="space-y-4 p-4 rounded-xl bg-slate-950/60 border border-slate-800">
+            <div className="space-y-4 p-3.5 sm:p-4 rounded-xl bg-slate-950/60 border border-slate-800">
               <div>
-                <div className="flex items-center justify-between text-xs mb-1.5">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-xs mb-1.5">
                   <span className="font-bold text-emerald-400 flex items-center space-x-1.5">
                     <ShieldCheck className="w-3.5 h-3.5" />
                     <span>Proposed GBCS</span>
@@ -195,7 +195,7 @@ export const SideBySideBenchmark: React.FC<SideBySideBenchmarkProps> = ({
               </div>
 
               <div>
-                <div className="flex items-center justify-between text-xs mb-1.5">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-xs mb-1.5">
                   <span className="font-bold text-slate-300 flex items-center space-x-1.5">
                     <Activity className="w-3.5 h-3.5" />
                     <span>Baseline BCS</span>
@@ -215,8 +215,8 @@ export const SideBySideBenchmark: React.FC<SideBySideBenchmarkProps> = ({
             </div>
 
             {/* Friendly Side-by-Side Differences Table */}
-            <div className="rounded-xl border border-slate-800 overflow-hidden">
-              <table className="w-full text-left text-xs">
+            <div className="rounded-xl border border-slate-800 overflow-x-auto">
+              <table className="w-full min-w-[420px] text-left text-xs">
                 <thead className="bg-slate-900/90 text-slate-400 text-[10px] uppercase tracking-wider border-b border-slate-800">
                   <tr>
                     <th className="p-2.5">What Changes</th>
@@ -252,9 +252,9 @@ export const SideBySideBenchmark: React.FC<SideBySideBenchmarkProps> = ({
         </div>
 
         {/* Right: Features Kept by Group Radar Chart */}
-        <div className="lg:col-span-6 glass-card rounded-2xl p-6 border border-slate-800 flex flex-col justify-between">
+        <div className="lg:col-span-6 glass-card rounded-2xl p-4 sm:p-6 border border-slate-800 flex flex-col justify-between">
           <div>
-            <h3 className="text-base font-bold text-white flex items-center space-x-2">
+            <h3 className="text-sm sm:text-base font-bold text-white flex items-center space-x-2">
               <Compass className="w-4 h-4 text-emerald-400" />
               <span>Features Kept by Group</span>
             </h3>
@@ -263,11 +263,11 @@ export const SideBySideBenchmark: React.FC<SideBySideBenchmarkProps> = ({
             </p>
           </div>
 
-          <div className="h-80 w-full">
+          <div className="h-64 sm:h-80 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <RadarChart data={radarData}>
                 <PolarGrid stroke="#334155" />
-                <PolarAngleAxis dataKey="category" tick={{ fill: '#94a3b8', fontSize: 11 }} />
+                <PolarAngleAxis dataKey="category" tick={{ fill: '#94a3b8', fontSize: 10 }} />
                 <PolarRadiusAxis angle={30} domain={[0, 100]} stroke="#475569" />
                 <Radar
                   name="Proposed GBCS"
@@ -300,13 +300,17 @@ export const SideBySideBenchmark: React.FC<SideBySideBenchmarkProps> = ({
       </div>
 
       {/* Summary Across All 3 Leaf Datasets */}
-      <div className="glass-card rounded-2xl p-6 border border-slate-800 overflow-x-auto">
-        <h3 className="text-sm font-bold text-slate-200 mb-4 flex items-center space-x-2">
-          <Database className="w-4 h-4 text-teal-400" />
-          <span>Summary Across All 3 Leaf Datasets</span>
-        </h3>
+      <div className="glass-card rounded-2xl p-4 sm:p-6 border border-slate-800">
+        <div className="flex items-center justify-between gap-2 mb-3 sm:mb-4">
+          <h3 className="text-sm font-bold text-slate-200 flex items-center space-x-2">
+            <Database className="w-4 h-4 text-teal-400 shrink-0" />
+            <span>Summary Across All 3 Leaf Datasets</span>
+          </h3>
+          <span className="text-[10px] text-slate-500 sm:hidden">Swipe &rarr;</span>
+        </div>
 
-        <table className="w-full text-left text-xs text-slate-300">
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[600px] text-left text-xs text-slate-300">
           <thead className="bg-slate-900/80 text-slate-400 uppercase font-semibold border-b border-slate-800 text-[10px] tracking-wider">
             <tr>
               <th className="p-3">Dataset</th>
@@ -357,6 +361,7 @@ export const SideBySideBenchmark: React.FC<SideBySideBenchmarkProps> = ({
             })}
           </tbody>
         </table>
+        </div>
       </div>
     </div>
   );

@@ -5,7 +5,7 @@ import json
 import argparse
 import warnings
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 warnings.filterwarnings('ignore')
 
@@ -223,16 +223,115 @@ def detect_dataset_from_vector(
     return best_ds, scores, is_leaf, best_score, reason
 
 
+def has_clean_light_background(img: Image.Image) -> bool:
+    """
+    Checks whether the outer border of the image is already a clean, bright,
+    uniform background (typical of Swedish, Flavia, and Philippine dataset scans).
+    """
+    small = np.asarray(img.resize((128, 128)), dtype=np.float32)
+    m = 10
+    border_pixels = np.concatenate(
+        [
+            small[:m, :, :].reshape(-1, 3),
+            small[-m:, :, :].reshape(-1, 3),
+            small[m:-m, :m, :].reshape(-1, 3),
+            small[m:-m, -m:, :].reshape(-1, 3),
+        ],
+        axis=0,
+    )
+    lum = 0.299 * border_pixels[:, 0] + 0.587 * border_pixels[:, 1] + 0.114 * border_pixels[:, 2]
+    return float(np.mean(lum)) >= 210.0 and float(np.std(lum)) <= 30.0
+
+
+def isolate_leaf_on_white_background(img: Image.Image) -> Image.Image | None:
+    """
+    For real-time mobile camera captures taken on non-white or textured backgrounds
+    (tabletops, grass, hands, shadows), isolates the centered foreground subject via
+    OpenCV GrabCut and places it cleanly on a pure white background matching the
+    training datasets.
+    """
+    try:
+        import cv2
+
+        w, h = img.size
+        max_dim = 384
+        scale = min(1.0, max_dim / float(max(w, h)))
+        nw, nh = max(32, int(round(w * scale))), max(32, int(round(h * scale)))
+        resized = img.resize((nw, nh), Image.Resampling.BILINEAR)
+        rgb = np.asarray(resized, dtype=np.uint8)
+        bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+
+        mask = np.zeros((nh, nw), dtype=np.uint8)
+        bgd_model = np.zeros((1, 65), dtype=np.float64)
+        fgd_model = np.zeros((1, 65), dtype=np.float64)
+
+        margin_x = max(4, int(nw * 0.08))
+        margin_y = max(4, int(nh * 0.08))
+        rect = (margin_x, margin_y, max(16, nw - 2 * margin_x), max(16, nh - 2 * margin_y))
+
+        cv2.grabCut(bgr, mask, rect, bgd_model, fgd_model, 4, cv2.GC_INIT_WITH_RECT)
+        fg_mask = np.where((mask == cv2.GC_FGD) | (mask == cv2.GC_PR_FGD), 1, 0).astype(np.uint8)
+
+        # Clean small noise and keep the largest foreground component
+        kernel = np.ones((3, 3), np.uint8)
+        fg_mask = cv2.morphologyEx(fg_mask, cv2.MORPH_OPEN, kernel)
+        fg_mask = cv2.morphologyEx(fg_mask, cv2.MORPH_CLOSE, kernel)
+
+        num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(fg_mask, connectivity=8)
+        if num_labels <= 1:
+            return None
+
+        largest_label = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+        fg_mask = (labels == largest_label).astype(np.uint8)
+
+        fg_ratio = float(fg_mask.sum()) / float(nw * nh)
+        if fg_ratio < 0.04 or fg_ratio > 0.94:
+            return None
+
+        # Soften mask edges slightly so leaf borders look natural against white
+        alpha = cv2.GaussianBlur(fg_mask.astype(np.float32), (3, 3), 0)[:, :, None]
+        white_bg = np.full_like(rgb, 255, dtype=np.float32)
+        composited = (rgb.astype(np.float32) * alpha + white_bg * (1.0 - alpha)).clip(0, 255).astype(np.uint8)
+
+        # Crop tightly around foreground with 12% white padding on a square canvas
+        ys, xs = np.where(fg_mask > 0)
+        y1, y2 = int(ys.min()), int(ys.max()) + 1
+        x1, x2 = int(xs.min()), int(xs.max()) + 1
+        crop = composited[y1:y2, x1:x2]
+
+        ch, cw = crop.shape[:2]
+        side = int(round(max(ch, cw) * 1.24))
+        canvas = np.full((side, side, 3), 255, dtype=np.uint8)
+        off_y = (side - ch) // 2
+        off_x = (side - cw) // 2
+        canvas[off_y:off_y + ch, off_x:off_x + cw] = crop
+
+        return Image.fromarray(canvas, mode="RGB")
+    except Exception as e:
+        sys.stderr.write(f"Background isolation notice ({e}), using raw upright image.\n")
+        return None
+
+
+def _calibrate_vector(raw_vec: list[float], feature_count: int) -> np.ndarray:
+    vec_arr = np.array(raw_vec[:feature_count], dtype=np.float32)
+    v_norm = float(np.linalg.norm(vec_arr))
+    if v_norm > 1e-5:
+        return vec_arr * (20.28 / v_norm)
+    return vec_arr
+
+
 def extract_inception_v3_features(image_path: str, feature_count: int = 2048, dataset_type: str = "auto"):
     """
     Extracts 2048-dimensional deep feature embeddings aligned with Google TensorFlow/Keras Inception-V3,
-    validates that the image actually contains a plant leaf, and identifies the source dataset
-    (swedish, flavia, or philippine).
+    applies smartphone EXIF orientation correction and automatic white-background leaf isolation
+    for real-time camera captures, validates that the image contains a plant leaf, and identifies
+    the source dataset (swedish, flavia, or philippine).
     """
     if not os.path.exists(image_path):
         raise FileNotFoundError(f"Image file does not exist: {image_path}")
 
-    raw_img = Image.open(image_path).convert("RGB")
+    # Apply EXIF orientation so portrait smartphone photos are always upright
+    raw_img = ImageOps.exif_transpose(Image.open(image_path)).convert("RGB")
 
     sane, sanity_reason = validate_image_sanity(raw_img)
     if not sane:
@@ -245,22 +344,38 @@ def extract_inception_v3_features(image_path: str, feature_count: int = 2048, da
             "features": {},
         }
 
+    # Build candidate images: always evaluate upright raw image; if background isn't
+    # already clean white (e.g. live phone camera photo), also evaluate a GrabCut
+    # white-background isolated version and pick whichever matches real leaf embeddings better.
+    candidate_imgs: list[tuple[str, Image.Image]] = [("raw", raw_img)]
+    if not has_clean_light_background(raw_img):
+        isolated_img = isolate_leaf_on_white_background(raw_img)
+        if isolated_img is not None:
+            candidate_imgs.append(("isolated", isolated_img))
+
     try:
-        extracted_vector = None
+        extracted_vectors: list[list[float]] = []
 
         # Strategy 1: Orange Data Mining Exact Embedder (Same pipeline that created the training CSVs)
         try:
             import importlib
+            import tempfile
             ie = importlib.import_module("orangecontrib.imageanalytics.image_embedder")
             embedder = getattr(ie, "ImageEmbedder")(model="inception-v3")
-            res = embedder([os.path.abspath(image_path)])
-            if res and len(res) > 0 and len(res[0]) >= feature_count:
-                extracted_vector = [float(v) for v in res[0][:feature_count]]
+            with tempfile.TemporaryDirectory() as tmp_dir:
+                paths = []
+                for tag, cand_img in candidate_imgs:
+                    p = os.path.join(tmp_dir, f"{tag}.png")
+                    cand_img.save(p)
+                    paths.append(p)
+                res = embedder(paths)
+                if res and len(res) == len(paths) and all(len(v) >= feature_count for v in res):
+                    extracted_vectors = [[float(x) for x in v[:feature_count]] for v in res]
         except Exception as e:
             sys.stderr.write(f"Orange embedder notice ({e}), proceeding with PyTorch fallback.\n")
 
-        # Strategy 2: Local timm / TorchVision Inception-V3
-        if extracted_vector is None:
+        # Strategy 2: Local timm / TorchVision Inception-V3 (batched across candidates)
+        if not extracted_vectors:
             try:
                 import torch
                 import torchvision.transforms as transforms
@@ -286,31 +401,50 @@ def extract_inception_v3_features(image_path: str, feature_count: int = 2048, da
                     transforms.Normalize(mean=[0.5, 0.5, 0.5], std=[0.5, 0.5, 0.5]),
                 ])
 
-                input_tensor = preprocess(raw_img).unsqueeze(0)
+                batch_tensor = torch.stack([preprocess(cand_img) for _, cand_img in candidate_imgs], dim=0)
 
                 with torch.no_grad():
-                    output_features = model(input_tensor)
+                    output_features = model(batch_tensor)
                     if isinstance(output_features, tuple):
                         output_features = output_features[0]
-                    extracted_vector = output_features.squeeze().cpu().numpy().tolist()
+                    feats_np = output_features.cpu().numpy()
+                    if feats_np.ndim == 1:
+                        feats_np = feats_np[None, :]
+                    extracted_vectors = [row.tolist() for row in feats_np]
 
             except Exception as e:
                 sys.stderr.write(f"PyTorch Inception extraction error: {e}\n")
 
-        if not extracted_vector or len(extracted_vector) < feature_count:
-            raise ValueError(f"Inception-V3 returned incomplete vector: {len(extracted_vector) if extracted_vector else 0} features")
+        if not extracted_vectors or len(extracted_vectors[0]) < feature_count:
+            raise ValueError(
+                f"Inception-V3 returned incomplete vector: {len(extracted_vectors[0]) if extracted_vectors else 0} features"
+            )
 
-        # L2 Energy Calibration: Standardize vector magnitude to match training benchmark mean norm (~20.28)
-        vec_arr = np.array(extracted_vector[:feature_count], dtype=np.float32)
-        v_norm = float(np.linalg.norm(vec_arr))
-        if v_norm > 1e-5:
-            calibrated_vec = vec_arr * (20.28 / v_norm)
-        else:
-            calibrated_vec = vec_arr
+        # Evaluate each candidate against the 8,003 reference leaf embeddings and keep the best match
+        best_choice = None
+        for (tag, _), raw_vec in zip(candidate_imgs, extracted_vectors):
+            cal_vec = _calibrate_vector(raw_vec, feature_count)
+            detected_ds, sim_scores, is_leaf, leaf_conf, rej_reason = detect_dataset_from_vector(
+                cal_vec, fallback=dataset_type
+            )
+            if best_choice is None or leaf_conf > best_choice["leaf_conf"]:
+                best_choice = {
+                    "tag": tag,
+                    "calibrated_vec": cal_vec,
+                    "detected_ds": detected_ds,
+                    "similarity_scores": sim_scores,
+                    "is_leaf": is_leaf,
+                    "leaf_conf": leaf_conf,
+                    "rejection_reason": rej_reason,
+                }
 
-        detected_ds, similarity_scores, is_leaf, leaf_conf, rejection_reason = detect_dataset_from_vector(
-            calibrated_vec, fallback=dataset_type
-        )
+        assert best_choice is not None
+        calibrated_vec = best_choice["calibrated_vec"]
+        detected_ds = best_choice["detected_ds"]
+        similarity_scores = best_choice["similarity_scores"]
+        is_leaf = best_choice["is_leaf"]
+        leaf_conf = best_choice["leaf_conf"]
+        rejection_reason = best_choice["rejection_reason"]
 
         if not is_leaf:
             return {
@@ -335,6 +469,7 @@ def extract_inception_v3_features(image_path: str, feature_count: int = 2048, da
             "rejection_reason": None,
             "detected_dataset": detected_ds,
             "dataset_similarity": similarity_scores,
+            "preprocessing": best_choice["tag"],
             "features": features,
         }
 

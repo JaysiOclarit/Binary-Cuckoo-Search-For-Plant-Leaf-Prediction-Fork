@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense, lazy } from "react";
+import React, { useState, Suspense, lazy } from "react";
 import { Navbar } from "./components/Navbar";
 import { HomePage } from "./components/HomePage";
 import { LeafClassifier } from "./components/LeafClassifier";
@@ -26,6 +26,7 @@ function deduplicateHistory(
   const seen = new Set<string>();
   const unique: ClassificationHistoryEntry[] = [];
   for (const item of entries) {
+    if (item.sourceType === "sample") continue;
     const key = getHistoryLeafKey(item);
     if (!seen.has(key)) {
       seen.add(key);
@@ -80,7 +81,6 @@ const ThesisAnalytics = lazy(() =>
 export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<string>("home");
   const [selectedDataset, setSelectedDataset] = useState<string>("swedish");
-  const [apiStatus, setApiStatus] = useState<boolean>(false);
   const [latestGBCS, setLatestGBCS] = useState<PredictionResult | null>(null);
   const [latestBCS, setLatestBCS] = useState<PredictionResult | null>(null);
   const [classifiedImage, setClassifiedImage] = useState<{
@@ -90,16 +90,6 @@ export const App: React.FC = () => {
   const [classificationHistory, setClassificationHistory] = useState<
     ClassificationHistoryEntry[]
   >(() => loadStoredHistory());
-
-  useEffect(() => {
-    // Ping Spring Boot API health check
-    fetch("/api/analytics")
-      .then((res) => {
-        if (res.ok) setApiStatus(true);
-        else setApiStatus(false);
-      })
-      .catch(() => setApiStatus(false));
-  }, []);
 
   // Pure, honest classification handler (No fake fallbacks or filename guessing)
   const handleClassifyImage = async (
@@ -392,10 +382,9 @@ export const App: React.FC = () => {
       <Navbar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        apiStatus={apiStatus}
       />
 
-      <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 lg:px-6 py-5">
+      <main className="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-4 lg:px-6 py-4 sm:py-5">
         {activeTab === "home" && <HomePage onNavigate={setActiveTab} />}
 
         {activeTab === "classifier" && (
